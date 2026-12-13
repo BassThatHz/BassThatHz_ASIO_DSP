@@ -312,18 +312,31 @@ public partial class StreamControl : UserControl
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     protected void RedrawPanelItems()
     {
+        // Preserve the user's current scroll position.
+        int ScrollY = -this.panel1.AutoScrollPosition.Y;
+
         this.panel1.SuspendLayout();
 
         try
         {
+            // Reset scrolling before changing child coordinates.
+            this.panel1.AutoScrollPosition = Point.Empty;
+
+            int Y = 3;
+
             for (int i = 0; i < this.FilterControls.Count; i++)
             {
                 var item = this.FilterControls[i];
 
-                // Use virtual coordinates.
-                // WinForms AutoScroll handles the scroll offset automatically.
-                item.Location = new Point(0, 3 + i * item.Height);
+                // Explicit logical coordinates.
+                item.Location = new Point(0, Y);
+
+                Y += item.Height;
             }
+
+            // Explicitly define the complete virtual content height.
+            this.panel1.AutoScrollMinSize =
+                new Size(0, Y + 3);
 
             this.RefreshFilterCountLabel();
         }
@@ -333,6 +346,11 @@ public partial class StreamControl : UserControl
         }
 
         this.panel1.PerformLayout();
+
+        // Restore the previous scroll position.
+        // WinForms automatically clamps it if the content has become shorter.
+        this.panel1.AutoScrollPosition = new Point(0, ScrollY);
+
         this.panel1.Invalidate();
     }
 
