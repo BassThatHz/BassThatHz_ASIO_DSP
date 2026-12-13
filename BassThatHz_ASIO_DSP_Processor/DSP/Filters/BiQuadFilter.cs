@@ -286,6 +286,10 @@ namespace NAudio.Dsp
                     this.NotchFilter(this.SampleRate, this.Frequency, this.Q);
                     break;
 
+                case BiQuadFilterTypes.Inv:
+                    this.PhaseInvertFilter(this.SampleRate, this.Frequency, this.Q);
+                    break;
+
                 default:
                     throw new NotSupportedException("Unknown Filter Type");
             }

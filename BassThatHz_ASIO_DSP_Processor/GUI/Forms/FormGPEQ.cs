@@ -116,7 +116,10 @@ public partial class FormGPEQ : Form
 
         if (input is BiQuadFilter Biquad)
         {
-            ReturnValue += " G: " + Biquad.Gain + " Q: " + Biquad.Q + " Hz: " + Biquad.Frequency;
+            ReturnValue += " " + Biquad.BiQuadFilterType + " G: " + Biquad.Gain + " Q: " + Biquad.Q + " Hz: " + Biquad.Frequency;
+            if (Biquad.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.LS ||
+                Biquad.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.HS)
+                ReturnValue += " Slope: " + Biquad.Slope;
         }
         else if (input is Basic_HPF_LPF HPF_LPF)
         {
@@ -216,6 +219,9 @@ public partial class FormGPEQ : Form
                         this.txtF.Text = BiquadFilter.Frequency.ToString();
                         this.txtQ.Text = BiquadFilter.Q.ToString();
                         this.txtG.Text = BiquadFilter.Gain.ToString();
+                        this.BiQuadType_CBO.SelectedItem = BiquadFilter.BiQuadFilterType;
+                        this.txtSlope.Text = BiquadFilter.Slope.ToString();
+                        this.UpdateSlopeEditor();
 
                         this.PEQEnabled_CHK.Checked = BiquadFilter.FilterEnabled;
                         this.Apply_PEQ_BTN.Enabled = true;
@@ -406,6 +412,11 @@ public partial class FormGPEQ : Form
 
         this.Filters_LSB.Items.Clear();
 
+        this.BiQuadType_CBO.Items.Clear();
+        this.BiQuadType_CBO.Items.AddRange(Enum.GetValues(typeof(BiQuadFilter.BiQuadFilterTypes)).Cast<object>().ToArray());
+        this.BiQuadType_CBO.SelectedItem = BiQuadFilter.BiQuadFilterTypes.PEQ;
+        this.UpdateSlopeEditor();
+
         this.HPF_CBO.Items.Clear();
         this.LPF_CBO.Items.Clear();
         var EnumArray = Enum.GetValues(typeof(Basic_HPF_LPF.FilterOrder)).Cast<object>().ToArray();
@@ -505,15 +516,122 @@ public partial class FormGPEQ : Form
             double Freq = Temp_Biquad.Frequency;
             double Q = Temp_Biquad.Q;
             double Gain = Temp_Biquad.Gain;
+            double Slope = Temp_Biquad.Slope;
+
             if (!string.IsNullOrWhiteSpace(this.txtF.Text) && double.TryParse(this.txtF.Text, out var tF))
                 Freq = tF;
-            if (!string.IsNullOrWhiteSpace(this.txtQ.Text) && double.TryParse(this.txtQ.Text, out var tQ))
-                Q = tQ;
+            // Keep Q valid even for filter types that do not currently use it. This avoids
+            // carrying a zero/uninitialized Q into a later type change (for example, LS -> PEQ).
+            // 1/sqrt(2) is the conventional Butterworth-style default for biquad Q.
+            const double DefaultQ = 0.7071067811865476;
+            bool QWasInvalid = false;
+            if (!string.IsNullOrWhiteSpace(this.txtQ.Text))
+            {
+                if (double.TryParse(this.txtQ.Text, out var tQ) && IsFinite(tQ) && tQ > 0.0)
+                    Q = tQ;
+                else
+                {
+                    Q = DefaultQ;
+                    QWasInvalid = true;
+                }
+            }
+            else if (!IsFinite(Q) || Q <= 0.0)
+            {
+                Q = DefaultQ;
+                QWasInvalid = true;
+            }
+
+            // Reflect the fallback in the editor so the displayed value always matches
+            // the value actually applied to the filter.
+            if (QWasInvalid)
+                this.txtQ.Text = Q.ToString("0.########");
+
             if (!string.IsNullOrWhiteSpace(this.txtG.Text) && double.TryParse(this.txtG.Text, out var tG))
                 Gain = tG;
 
-            Temp_Biquad.BiQuadFilterType = BiQuadFilter.BiQuadFilterTypes.PEQ;
-            Temp_Biquad.PeakingEQ(Program.DSP_Info.InSampleRate, Freq, Q, Gain);
+            var FilterType = this.BiQuadType_CBO.SelectedItem is BiQuadFilter.BiQuadFilterTypes SelectedType
+                ? SelectedType
+                : Temp_Biquad.BiQuadFilterType;
+
+            bool IsShelf = FilterType == BiQuadFilter.BiQuadFilterTypes.LS ||
+                           FilterType == BiQuadFilter.BiQuadFilterTypes.HS;
+
+            // PEQ/HPF/LPF filters normally have Slope == 0. When the user changes one of those
+            // existing filters to LS/HS, that zero used to be carried into the shelf formula.
+            // Both shelf coefficient routines divide by Slope, producing Infinity/NaN and a
+            // response that the chart cannot render reliably. Use a valid explicit value, then a
+            // previously stored shelf value, and finally the RBJ default of 1.0.
+            if (IsShelf)
+            {
+                if (double.TryParse(this.txtSlope.Text, out var EnteredSlope))
+                {
+                    if (!IsValidShelfSlope(EnteredSlope))
+                        throw new ArgumentOutOfRangeException(nameof(this.txtSlope),
+                            "Shelf slope must be greater than 0 and no greater than 1.");
+                    Slope = EnteredSlope;
+                }
+                else if (!IsValidShelfSlope(Slope))
+                {
+                    Slope = 1.0;
+                }
+            }
+
+            double SampleRate = Program.DSP_Info.InSampleRate;
+            if (!IsFinite(Freq) || Freq <= 0 || !IsFinite(SampleRate) || SampleRate <= 0 || Freq >= SampleRate / 2.0)
+                throw new ArgumentOutOfRangeException(nameof(this.txtF),
+                    "Filter frequency must be greater than 0 Hz and below the Nyquist frequency.");
+
+            if (!IsFinite(Gain))
+                throw new ArgumentOutOfRangeException(nameof(this.txtG), "Gain must be a finite number.");
+
+            // Q is normalized above instead of throwing, including for filter types that
+            // do not use Q. The editor therefore always displays the safe applied value.
+
+            switch (FilterType)
+            {
+                case BiQuadFilter.BiQuadFilterTypes.PEQ:
+                    Temp_Biquad.PeakingEQ(SampleRate, Freq, Q, Gain);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.HPF:
+                    Temp_Biquad.HighPassFilter(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.HPF1st:
+                    Temp_Biquad.HighPassFilter1st(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.LPF:
+                    Temp_Biquad.LowPassFilter(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.LPF1st:
+                    Temp_Biquad.LowPassFilter1st(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.LS:
+                    Temp_Biquad.LowShelf(SampleRate, Freq, Slope, Gain);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.HS:
+                    Temp_Biquad.HighShelf(SampleRate, Freq, Slope, Gain);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.NF:
+                    Temp_Biquad.NotchFilter(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.BPF:
+                    Temp_Biquad.BandPassFilterConstantPeakGain(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.APF:
+                    Temp_Biquad.AllPassFilter(SampleRate, Freq, Q);
+                    break;
+                case BiQuadFilter.BiQuadFilterTypes.Inv:
+                    Temp_Biquad.PhaseInvertFilter(SampleRate, Freq, Q);
+                    break;
+                default:
+                    throw new NotSupportedException($"Unsupported biquad filter type: {FilterType}");
+            }
+
+            // Catch invalid coefficients at the point of creation instead of allowing NaN/
+            // Infinity to propagate through the FFT and chart renderer.
+            if (!IsFinite(Temp_Biquad.a0) || !IsFinite(Temp_Biquad.a1) ||
+                !IsFinite(Temp_Biquad.a2) || !IsFinite(Temp_Biquad.a3) ||
+                !IsFinite(Temp_Biquad.a4))
+                throw new InvalidOperationException("The selected filter settings produced invalid coefficients. Check frequency, gain, Q and slope.");
 
             Temp_Biquad.FilterEnabled = this.PEQEnabled_CHK.Checked;
         }
@@ -532,6 +650,30 @@ public partial class FormGPEQ : Form
             Temp_HPF_LPF.FilterEnabled = this.HPF_LPF_Enabled_CHK.Checked;
         }
     }
+
+    protected void BiQuadType_CBO_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        this.UpdateSlopeEditor();
+    }
+
+    protected void UpdateSlopeEditor()
+    {
+        bool IsShelf = this.BiQuadType_CBO.SelectedItem is BiQuadFilter.BiQuadFilterTypes FilterType &&
+            (FilterType == BiQuadFilter.BiQuadFilterTypes.LS || FilterType == BiQuadFilter.BiQuadFilterTypes.HS);
+
+        this.lblSlope.Visible = IsShelf;
+        this.txtSlope.Visible = IsShelf;
+        this.txtSlope.Enabled = IsShelf;
+
+        // A non-shelf biquad has no meaningful shelf slope and normally stores zero. If the user
+        // changes its type to LS/HS, present a usable default instead of carrying that zero over.
+        if (IsShelf && (!double.TryParse(this.txtSlope.Text, out var Slope) || !IsValidShelfSlope(Slope)))
+            this.txtSlope.Text = "1";
+    }
+
+    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+    private static bool IsValidShelfSlope(double value) => IsFinite(value) && value > 0.0 && value <= 1.0;
 
     protected void RedrawChart()
     {
@@ -556,15 +698,21 @@ public partial class FormGPEQ : Form
 
         double[] TestSignal = BuildTestSignal(temp_FFT, FFTSize);
 
-        // Put test signal through the filter stack, and collect the output results.
-        // Transform() works in place, so the total pass gets its own copy of the test signal and
-        // leaves the original for the per-filter passes below.
+        // Put clean copies of the enabled filters through the test signal. BiQuadFilter is
+        // stateful: transforming the live instances here would leave their delay history changed
+        // after every redraw. Shelves can have particularly long low-frequency tails, making the
+        // resulting response appear to drift or disappear after repeated redraws.
         double[] DataBuffer = (double[])TestSignal.Clone();
         int FilterCount = this.Filters.Count;
         for (int i = 0; i < FilterCount; i++)
         {
-            if (this.Filters[i] != null && this.Filters[i].FilterEnabled)
-                DataBuffer = this.Filters[i].Transform(DataBuffer, new DSP_Stream());
+            var Filter = this.Filters[i];
+            if (Filter == null || !Filter.FilterEnabled)
+                continue;
+
+            var FilterCopy = CopyFilter(Filter);
+            if (FilterCopy != null)
+                DataBuffer = FilterCopy.Transform(DataBuffer, new DSP_Stream());
         }
 
         // Calculate windowing
@@ -740,6 +888,26 @@ public partial class FormGPEQ : Form
                 Slope = BiQuadFilter.Slope,
                 SampleRate = BiQuadFilter.SampleRate,
             };
+
+            // Repair shelf filters created by the earlier editor revision. If the selected PEQ
+            // had Slope == 0 when it was converted to LS/HS, its stored shelf coefficients may
+            // already be NaN/Infinity. Rebuild shelf coefficients from the saved parameters,
+            // using a safe default slope for those older invalid entries.
+            if ((TempFilter.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.LS ||
+                 TempFilter.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.HS) &&
+                IsFinite(TempFilter.SampleRate) && TempFilter.SampleRate > 0 &&
+                IsFinite(TempFilter.Frequency) && TempFilter.Frequency > 0 &&
+                TempFilter.Frequency < TempFilter.SampleRate / 2.0 && IsFinite(TempFilter.Gain))
+            {
+                if (!IsValidShelfSlope(TempFilter.Slope))
+                    TempFilter.Slope = 1.0;
+
+                if (TempFilter.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.LS)
+                    TempFilter.LowShelf(TempFilter.SampleRate, TempFilter.Frequency, TempFilter.Slope, TempFilter.Gain);
+                else
+                    TempFilter.HighShelf(TempFilter.SampleRate, TempFilter.Frequency, TempFilter.Slope, TempFilter.Gain);
+            }
+
             TempFilter.ApplySettings();
             return TempFilter;
         }

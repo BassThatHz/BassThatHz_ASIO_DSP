@@ -38,6 +38,10 @@
             System.Windows.Forms.DataVisualization.Charting.Title title11 = new System.Windows.Forms.DataVisualization.Charting.Title();
             System.Windows.Forms.DataVisualization.Charting.Title title12 = new System.Windows.Forms.DataVisualization.Charting.Title();
             groupBox1 = new System.Windows.Forms.GroupBox();
+            BiQuadType_CBO = new System.Windows.Forms.ComboBox();
+            lblBiQuadType = new System.Windows.Forms.Label();
+            txtSlope = new System.Windows.Forms.TextBox();
+            lblSlope = new System.Windows.Forms.Label();
             Apply_PEQ_BTN = new System.Windows.Forms.Button();
             PEQEnabled_CHK = new System.Windows.Forms.CheckBox();
             label6 = new System.Windows.Forms.Label();
@@ -88,6 +92,10 @@
             // 
             // groupBox1
             // 
+            groupBox1.Controls.Add(BiQuadType_CBO);
+            groupBox1.Controls.Add(lblBiQuadType);
+            groupBox1.Controls.Add(txtSlope);
+            groupBox1.Controls.Add(lblSlope);
             groupBox1.Controls.Add(Apply_PEQ_BTN);
             groupBox1.Controls.Add(PEQEnabled_CHK);
             groupBox1.Controls.Add(label6);
@@ -104,7 +112,46 @@
             groupBox1.Size = new System.Drawing.Size(479, 112);
             groupBox1.TabIndex = 289;
             groupBox1.TabStop = false;
-            groupBox1.Text = "PEQ";
+            groupBox1.Text = "Biquad Filter";
+            // 
+            // BiQuadType_CBO
+            // 
+            BiQuadType_CBO.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            BiQuadType_CBO.FormattingEnabled = true;
+            BiQuadType_CBO.Location = new System.Drawing.Point(126, 16);
+            BiQuadType_CBO.Name = "BiQuadType_CBO";
+            BiQuadType_CBO.Size = new System.Drawing.Size(145, 23);
+            BiQuadType_CBO.TabIndex = 309;
+            BiQuadType_CBO.SelectedIndexChanged += BiQuadType_CBO_SelectedIndexChanged;
+            // 
+            // lblBiQuadType
+            // 
+            lblBiQuadType.AutoSize = true;
+            lblBiQuadType.Location = new System.Drawing.Point(91, 20);
+            lblBiQuadType.Name = "lblBiQuadType";
+            lblBiQuadType.Size = new System.Drawing.Size(34, 15);
+            lblBiQuadType.TabIndex = 310;
+            lblBiQuadType.Text = "Type:";
+            // 
+            // txtSlope
+            // 
+            txtSlope.Location = new System.Drawing.Point(265, 65);
+            txtSlope.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            txtSlope.Name = "txtSlope";
+            txtSlope.Size = new System.Drawing.Size(72, 23);
+            txtSlope.TabIndex = 311;
+            txtSlope.Text = "1";
+            txtSlope.Visible = false;
+            // 
+            // lblSlope
+            // 
+            lblSlope.AutoSize = true;
+            lblSlope.Location = new System.Drawing.Point(265, 48);
+            lblSlope.Name = "lblSlope";
+            lblSlope.Size = new System.Drawing.Size(37, 15);
+            lblSlope.TabIndex = 312;
+            lblSlope.Text = "Slope:";
+            lblSlope.Visible = false;
             // 
             // Apply_PEQ_BTN
             // 
@@ -657,6 +704,10 @@
         #endregion
 
         protected System.Windows.Forms.GroupBox groupBox1;
+        protected System.Windows.Forms.ComboBox BiQuadType_CBO;
+        protected System.Windows.Forms.Label lblBiQuadType;
+        protected System.Windows.Forms.TextBox txtSlope;
+        protected System.Windows.Forms.Label lblSlope;
         protected System.Windows.Forms.CheckBox PEQEnabled_CHK;
         protected System.Windows.Forms.Label label6;
         protected System.Windows.Forms.TextBox txtQ;
