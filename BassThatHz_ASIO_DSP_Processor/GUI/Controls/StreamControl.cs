@@ -476,7 +476,7 @@ public partial class StreamControl : UserControl
 
     protected void Create_BiquadFilter_FromREW(REW_API.REW_Filter filter_REW)
     {
-        FilterControl TempFilterControl = new();
+        FilterControl TempFilterControl = new(true);
         this.CreateFilter(TempFilterControl);
         var FilterType = this.REW_API.REW_To_FilterType(filter_REW.type);
         TempFilterControl.Get_cboFilterType.SelectedIndex = TempFilterControl.Get_cboFilterType.Items.IndexOf(FilterType);
@@ -497,7 +497,7 @@ public partial class StreamControl : UserControl
 
     protected void Create_XO_FromREW(REW_API.REW_TargetSettings targetSettings_REW)
     {
-        FilterControl TempFilterControl = new();
+        FilterControl TempFilterControl = new(true);
         this.CreateFilter(TempFilterControl);
         var FilterType = FilterTypes.Basic_HPF_LPF;
         TempFilterControl.Get_cboFilterType.SelectedIndex = TempFilterControl.Get_cboFilterType.Items.IndexOf(FilterType);
