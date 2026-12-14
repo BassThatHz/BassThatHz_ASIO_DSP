@@ -584,6 +584,10 @@ public partial class FormBassRestore : Form
             _activeFiltersList.Items.Clear();
             foreach (var correction in _bassRestore.ActiveCorrections)
             {
+                if (correction.Type == "DEQ PEQ" &&
+                    Math.Round(correction.GainDb, 1, MidpointRounding.AwayFromZero) == 0.0)
+                    continue;
+
                 _activeFiltersList.Items.Add(
                     $"{correction.Type} | " +
                     $"{correction.FrequencyHz:0.0} Hz | " +
