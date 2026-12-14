@@ -26,7 +26,7 @@ public class Test_BassRestore
         Assert.AreEqual(10.0, filter.PollingIntervalSeconds);
         Assert.IsTrue(filter.UpperCorrectionFrequencyHz >=
             filter.LowerCorrectionFrequencyHz);
-        Assert.AreEqual(24.0, filter.MaximumCorrectionDb);
+        Assert.AreEqual(144.0, filter.MaximumCorrectionDb);
         Assert.AreEqual(64, filter.FrequencyBandsHz.Count);
         Assert.AreEqual(64, filter.RollingAverageResponseDb.Count);
         Assert.AreEqual(64, filter.RollingPeakResponseDb.Count);

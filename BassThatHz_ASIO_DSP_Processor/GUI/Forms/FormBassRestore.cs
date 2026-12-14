@@ -480,6 +480,15 @@ public partial class FormBassRestore : Form
         BindBassRestoreSeries("Rolling Average", frequencies, rollingAverage);
         BindBassRestoreSeries("Correction EQ", frequencies, correctionCurve);
 
+        double correctionAxisLimit = 24.0;
+        for (int i = 0; i < correctionCurve.Count; i++)
+        {
+            double correctionMagnitude = Math.Abs(correctionCurve[i]);
+            if (double.IsFinite(correctionMagnitude))
+                correctionAxisLimit = Math.Max(correctionAxisLimit, correctionMagnitude);
+        }
+        correctionAxisLimit = Math.Ceiling(correctionAxisLimit / 6.0) * 6.0;
+
         if (_chartArea0 != null)
         {
             _chartArea0.AxisX.Minimum = 1;
@@ -489,8 +498,8 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisY.Maximum = 0;
             _chartArea0.AxisY.Interval = 12;
             _chartArea0.AxisY.Title = "Magnitude (dBFS)";
-            _chartArea0.AxisY2.Minimum = -24;
-            _chartArea0.AxisY2.Maximum = 24;
+            _chartArea0.AxisY2.Minimum = -correctionAxisLimit;
+            _chartArea0.AxisY2.Maximum = correctionAxisLimit;
             _chartArea0.AxisY2.Interval = 6;
             _chartArea0.AxisY2.Title = "Correction EQ (dB)";
             _chartArea0.AxisY2.MajorGrid.Enabled = false;

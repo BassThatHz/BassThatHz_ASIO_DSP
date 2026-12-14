@@ -151,7 +151,7 @@ public class BassRestore : IFilter
 
     public double UpperCorrectionFrequencyHz { get; set; } = 30.0;
 
-    public double MaximumCorrectionDb { get; set; } = 18.0;
+    public double MaximumCorrectionDb { get; set; } = 144.0;
 
     public bool AllowCutting { get; set; }
 
@@ -268,7 +268,7 @@ public class BassRestore : IFilter
             UpperCorrectionFrequencyHz,
             LowerCorrectionFrequencyHz + 0.1,
             Math.Max(LowerCorrectionFrequencyHz + 0.1, _sampleRate * 0.49));
-        MaximumCorrectionDb = Math.Clamp(MaximumCorrectionDb, 0.0, 24.0);
+        MaximumCorrectionDb = 144.0;
 
         InitializeCorrections();
         BuildTargetCurves();
@@ -443,7 +443,7 @@ public class BassRestore : IFilter
             UpperCorrectionFrequencyHz,
             lower + 0.1,
             _sampleRate * 0.49);
-        double maxGain = Math.Clamp(MaximumCorrectionDb, 0.0, 24.0);
+        double maxGain = Math.Clamp(MaximumCorrectionDb, 0.0, 144.0);
 
         var basisFilters = new BiQuadFilter[5];
         basisFilters[0] = new BiQuadFilter();
@@ -598,7 +598,7 @@ public class BassRestore : IFilter
 
         double blockHeadroomDb = blockPeak > 0.0
             ? Math.Max(0.0, -20.0 * Math.Log10(blockPeak))
-            : MaximumCorrectionDb;
+            : 144.0;
         double blockBoostScale = 1.0;
         double maximumCorrection = 0.0;
         for (int i = 0; i < _correctionCurveDb.Length; i++)
