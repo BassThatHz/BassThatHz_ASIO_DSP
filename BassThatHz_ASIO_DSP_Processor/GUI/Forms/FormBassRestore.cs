@@ -47,7 +47,6 @@ public partial class FormBassRestore : Form
     // Cached chart/series references to avoid repeated name lookups and allocations
     private ChartArea? _chartArea0;
     private Series? _seriesMag;
-    private Series? _seriesPhase;
     private Series? _seriesDummy;
     #endregion
 
@@ -263,23 +262,14 @@ public partial class FormBassRestore : Form
         chartArea.AxisY2.Interval = 90;
 
         var series1 = _seriesMag ?? chartControl.Series.FindByName("Series1") ?? chartControl.Series.Add("Series1");
-        var series2 = _seriesPhase ?? chartControl.Series.FindByName("Series2") ?? chartControl.Series.Add("Series2");
 
         series1.YAxisType = AxisType.Primary;
         series1.ChartType = SeriesChartType.Line;
         series1.Color = System.Drawing.Color.Blue;
         series1.BorderWidth = 2;
 
-        series2.YAxisType = AxisType.Secondary;
-        series2.ChartType = SeriesChartType.Line;
-        series2.Color = System.Drawing.Color.Red;
-        series2.BorderWidth = 2;
-
         series1.Points.Clear();
         series1.Points.DataBindXY(xData, magData);
-
-        series2.Points.Clear();
-        series2.Points.DataBindXY(xData, phaseData);
 
         if (_seriesDummy == null)
         {
