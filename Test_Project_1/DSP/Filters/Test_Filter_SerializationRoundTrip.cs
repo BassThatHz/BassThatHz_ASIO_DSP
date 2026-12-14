@@ -45,7 +45,7 @@ using System.Xml.Linq;
 [TestClass]
 public class Test_Filter_SerializationRoundTrip
 {
-    #region The 17 filters
+    #region The 18 filters
 
     /// <summary>Every filter type that can appear in <c>DSP_Stream.Filters</c>.</summary>
     public static IEnumerable<object[]> AllFilterTypes =>
@@ -54,6 +54,7 @@ public class Test_Filter_SerializationRoundTrip
         [typeof(AuxGet)],
         [typeof(AuxSet)],
         [typeof(Basic_HPF_LPF)],
+        [typeof(BassRestore)],
         [typeof(BiQuadFilter)],
         [typeof(ClassicLimiter)],
         [typeof(Delay)],
@@ -793,9 +794,9 @@ public class Test_Filter_SerializationRoundTrip
     }
 
     [TestMethod]
-    public void Harness_CoversAllSeventeenFilters()
+    public void Harness_CoversAllEighteenFilters()
     {
-        Assert.AreEqual(17, AllFilterTypes.Count());
+        Assert.AreEqual(18, AllFilterTypes.Count());
 
         //Every IFilter implementation in the production assembly must be covered.
         var Local_Covered = AllFilterTypes.Select(r => (Type)r[0]).ToHashSet();

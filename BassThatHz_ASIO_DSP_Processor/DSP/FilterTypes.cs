@@ -54,5 +54,6 @@ public enum FilterTypes : byte
     AuxSet = 20,
     AuxGet = 21,
     ULF_FIR = 22,
-    GPEQ = 23
+    GPEQ = 23,
+    BassRestore = 24
 }

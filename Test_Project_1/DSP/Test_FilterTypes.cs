@@ -13,7 +13,7 @@ public class Test_FilterTypes
     {
         var expected = new[]
         {
-            "PEQ", "Basic_HPF_LPF", "Low_Shelf", "High_Shelf", "Notch", "Band_Pass", "All_Pass", "Adv_High_Pass", "Adv_Low_Pass", "Polarity", "Delay", "Floor", "Limiter", "SmartGain", "FIR", "Anti_DC", "Mixer", "DynamicRangeCompressor", "ClassicLimiter", "DEQ", "AuxSet", "AuxGet", "ULF_FIR", "GPEQ"
+            "PEQ", "Basic_HPF_LPF", "Low_Shelf", "High_Shelf", "Notch", "Band_Pass", "All_Pass", "Adv_High_Pass", "Adv_Low_Pass", "Polarity", "Delay", "Floor", "Limiter", "SmartGain", "FIR", "Anti_DC", "Mixer", "DynamicRangeCompressor", "ClassicLimiter", "DEQ", "AuxSet", "AuxGet", "ULF_FIR", "GPEQ", "BassRestore"
         };
         var actual = Enum.GetNames(typeof(FilterTypes));
         CollectionAssert.AreEquivalent(expected, actual);
