@@ -41,6 +41,8 @@ using System.Windows.Forms.DataVisualization.Charting;
 public partial class FormBassRestore : Form
 {
     #region Variables       
+    private const double MagnitudeAxisIntervalDb = 12.0;
+
     protected List<IFilter>? ParentFilters;
 
     protected List<IFilter> Filters = new();
@@ -336,7 +338,7 @@ public partial class FormBassRestore : Form
             Minimum = -144,
             Maximum = -36,
             TickFrequency = 12,
-            Value = -144
+            Value = -120
         };
         _chartFloorTrackBar.ValueChanged += (s, e) =>
         {
@@ -345,7 +347,7 @@ public partial class FormBassRestore : Form
                     $"Chart floor: {_chartFloorTrackBar.Value} dBFS";
             if (_chartArea0 != null)
             {
-                _chartArea0.AxisY.Minimum = _chartFloorTrackBar.Value;
+                ConfigureMagnitudeAxis(_chartArea0, _chartFloorTrackBar.Value);
                 GPEQ_Chart.Invalidate();
             }
         };
@@ -564,10 +566,9 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisX.Minimum = 1;
             _chartArea0.AxisX.Maximum = 20000;
             _chartArea0.AxisX.IsLogarithmic = true;
-            _chartArea0.AxisY.Minimum = _chartFloorTrackBar?.Value ?? -144;
-            _chartArea0.AxisY.Maximum = 0;
-            _chartArea0.AxisY.Interval = 12;
-            _chartArea0.AxisY.Title = "Magnitude (dBFS)";
+            ConfigureMagnitudeAxis(
+                _chartArea0,
+                _chartFloorTrackBar?.Value ?? -120);
             _chartArea0.AxisY2.Minimum = -correctionAxisLimit;
             _chartArea0.AxisY2.Maximum = correctionAxisLimit;
             _chartArea0.AxisY2.Interval = 6;
@@ -608,6 +609,18 @@ public partial class FormBassRestore : Form
         }
 
         _activeFiltersList?.Items.Clear();
+    }
+
+    private static void ConfigureMagnitudeAxis(ChartArea chartArea, double minimum)
+    {
+        chartArea.AxisY.Minimum = minimum;
+        chartArea.AxisY.Maximum = 0.0;
+        chartArea.AxisY.Interval = MagnitudeAxisIntervalDb;
+        chartArea.AxisY.IntervalType = DateTimeIntervalType.Number;
+        chartArea.AxisY.IntervalOffset =
+            (-minimum) % MagnitudeAxisIntervalDb;
+        chartArea.AxisY.IntervalOffsetType = DateTimeIntervalType.Number;
+        chartArea.AxisY.Title = "Magnitude (dBFS)";
     }
 
     private void BindBassRestoreSeries(
@@ -708,17 +721,12 @@ public partial class FormBassRestore : Form
         var chartArea = _chartArea0 ?? chartControl.ChartAreas[0];
 
         // The primary left axis shows dBFS; correction gain uses AxisY2 on the right.
-        chartArea.AxisY.Interval = 12;
-        chartArea.AxisY.IntervalType = DateTimeIntervalType.Number;
+        ConfigureMagnitudeAxis(
+            chartArea,
+            _chartFloorTrackBar?.Value ?? -120);
         //DEFECT FIX: double.Parse on user-editable text boxes escalated a half-typed value into
         //the "A fatal error has occured / abort the app?" dialog. Fall back to the existing axis
         //bounds when the text is not a valid number.
-        double Local_MaxDb = 0;
-        chartArea.AxisY.Maximum = Local_MaxDb;
-
-        double Local_MinDb = -144;
-        chartArea.AxisY.Minimum = Local_MinDb;
-
         chartArea.AxisY.MinorGrid.Enabled = true;
         chartArea.AxisY.MinorGrid.Interval = 6;
         chartArea.AxisY.Title = "Magnitude (dBFS)";
