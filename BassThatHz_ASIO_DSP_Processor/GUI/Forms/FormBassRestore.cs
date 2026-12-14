@@ -53,6 +53,7 @@ public partial class FormBassRestore : Form
     private TrackBar? _memoryTrackBar;
     private TrackBar? _pollTrackBar;
     private TrackBar? _maximumCorrectionTrackBar;
+    private TrackBar? _chartFloorTrackBar;
     private TextBox? _lowerFrequencyText;
     private TextBox? _upperFrequencyText;
     private CheckBox? _allowCuttingCheckBox;
@@ -61,6 +62,7 @@ public partial class FormBassRestore : Form
     private Label? _memoryLabel;
     private Label? _pollLabel;
     private Label? _maximumCorrectionLabel;
+    private Label? _chartFloorLabel;
     private Button? _saveButton;
     private Button? _resetButton;
     #endregion
@@ -321,6 +323,35 @@ public partial class FormBassRestore : Form
             AutoSize = true
         };
 
+        _chartFloorLabel = new Label
+        {
+            Location = new System.Drawing.Point(700, 390),
+            Size = new System.Drawing.Size(135, 20)
+        };
+        _chartFloorTrackBar = new TrackBar
+        {
+            Location = new System.Drawing.Point(835, 384),
+            Size = new System.Drawing.Size(280, 32),
+            AutoSize = false,
+            Minimum = -144,
+            Maximum = -36,
+            TickFrequency = 12,
+            Value = -144
+        };
+        _chartFloorTrackBar.ValueChanged += (s, e) =>
+        {
+            if (_chartFloorLabel != null)
+                _chartFloorLabel.Text =
+                    $"Chart floor: {_chartFloorTrackBar.Value} dBFS";
+            if (_chartArea0 != null)
+            {
+                _chartArea0.AxisY.Minimum = _chartFloorTrackBar.Value;
+                GPEQ_Chart.Invalidate();
+            }
+        };
+        _chartFloorLabel.Text =
+            $"Chart floor: {_chartFloorTrackBar.Value} dBFS";
+
         _activeFiltersList = new ListBox
         {
             Location = new System.Drawing.Point(10, 420),
@@ -344,6 +375,8 @@ public partial class FormBassRestore : Form
         Controls.Add(upperLabel);
         Controls.Add(_upperFrequencyText);
         Controls.Add(_allowCuttingCheckBox);
+        Controls.Add(_chartFloorLabel);
+        Controls.Add(_chartFloorTrackBar);
         Controls.Add(_activeFiltersList);
 
         _lowerFrequencyText.BringToFront();
@@ -531,7 +564,7 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisX.Minimum = 1;
             _chartArea0.AxisX.Maximum = 20000;
             _chartArea0.AxisX.IsLogarithmic = true;
-            _chartArea0.AxisY.Minimum = -144;
+            _chartArea0.AxisY.Minimum = _chartFloorTrackBar?.Value ?? -144;
             _chartArea0.AxisY.Maximum = 0;
             _chartArea0.AxisY.Interval = 12;
             _chartArea0.AxisY.Title = "Magnitude (dBFS)";

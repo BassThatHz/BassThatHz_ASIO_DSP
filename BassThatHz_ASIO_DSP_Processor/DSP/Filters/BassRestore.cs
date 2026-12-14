@@ -51,8 +51,16 @@ public class BassRestore : IFilter
 
     private const int FftSize = 32768;
     private const int BandCount = 64;
+    private const int LowShelfCount = 3;
+    private const int PeqCount = 12;
+    private const int CorrectionCount = LowShelfCount + PeqCount;
+    private const double NarrowPeqMinimumQ = 2.5;
     private const double MinimumMemorySeconds = 60.0;
     private const double MaximumMemorySeconds = 8.0 * 60.0 * 60.0;
+    private static readonly double[] PeqQValues =
+    {
+        0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.7, 2.0, 2.5, 3.0, 4.0
+    };
 
     [IgnoreDataMember]
     private readonly double[] _captureBuffer = new double[FftSize];
@@ -82,7 +90,8 @@ public class BassRestore : IFilter
     private readonly double[] _correctionCurveDb = new double[BandCount];
 
     [IgnoreDataMember]
-    private readonly double[,] _filterResponseBasis = new double[5, BandCount];
+    private readonly double[,] _filterResponseBasis =
+        new double[CorrectionCount, BandCount];
 
     [IgnoreDataMember]
     private readonly double[] _frequencyBandsHz = CreateFrequencyBands();
@@ -91,19 +100,21 @@ public class BassRestore : IFilter
     private readonly List<HistoryCapture> _history = new();
 
     [IgnoreDataMember]
-    private BiQuadFilter _lowShelf = new();
+    private readonly BiQuadFilter[] _lowShelves =
+        new BiQuadFilter[LowShelfCount];
 
     [IgnoreDataMember]
-    private readonly BiQuadFilter[] _peq = new BiQuadFilter[4];
+    private readonly BiQuadFilter[] _peq = new BiQuadFilter[PeqCount];
 
     [IgnoreDataMember]
-    private readonly CorrectionStatus[] _correctionStatus = new CorrectionStatus[5];
+    private readonly CorrectionStatus[] _correctionStatus =
+        new CorrectionStatus[CorrectionCount];
 
     [IgnoreDataMember]
-    private double[] _correctionTargets = new double[5];
+    private double[] _correctionTargets = new double[CorrectionCount];
 
     [IgnoreDataMember]
-    private double[] _appliedCorrections = new double[5];
+    private double[] _appliedCorrections = new double[CorrectionCount];
 
     [IgnoreDataMember]
     private int _captureWriteIndex;
@@ -133,6 +144,8 @@ public class BassRestore : IFilter
     {
         for (int i = 0; i < _peq.Length; i++)
             _peq[i] = new BiQuadFilter();
+        for (int i = 0; i < _lowShelves.Length; i++)
+            _lowShelves[i] = new BiQuadFilter();
         Array.Fill(_rollingPeakDb, -144.0);
         Array.Fill(_peakCaptureDb, -120.0);
         Array.Fill(_rollingAverageDb, -144.0);
@@ -196,7 +209,16 @@ public class BassRestore : IFilter
         get
         {
             var result = new CorrectionStatus[_correctionStatus.Length];
-            Array.Copy(_correctionStatus, result, result.Length);
+            int destination = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < _correctionStatus.Length; i++)
+                {
+                    if ((_appliedCorrections[i] < 0.0) != (pass == 0))
+                        continue;
+                    result[destination++] = _correctionStatus[i];
+                }
+            }
             return result;
         }
     }
@@ -300,27 +322,41 @@ public class BassRestore : IFilter
             lower + 0.1,
             _sampleRate * 0.49);
 
-        _lowShelf = new BiQuadFilter();
-        _lowShelf.LowShelf(_sampleRate, upper, 1.0, 0.0);
+        for (int i = 0; i < _lowShelves.Length; i++)
+            _lowShelves[i].LowShelf(
+                _sampleRate,
+                GetLowShelfFrequency(i, upper),
+                1.0,
+                0.0);
         for (int i = 0; i < _peq.Length; i++)
         {
-            double fraction = _peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length;
-            double frequency = lower * Math.Pow(upper / lower, fraction);
-            _peq[i] = new BiQuadFilter();
-            _peq[i].PeakingEQ(_sampleRate, frequency, 1.2, 0.0);
+            _peq[i].PeakingEQ(
+                _sampleRate,
+                GetPeqFrequency(i, lower, upper),
+                PeqQValues[i],
+                0.0);
         }
 
         Array.Clear(_correctionTargets);
         Array.Clear(_appliedCorrections);
         Array.Clear(_correctionStatus);
-        _correctionStatus[0] = new CorrectionStatus(
-            "DEQ LS", upper, 0.0, 1.0, MaximumCorrectionDb);
+        for (int i = 0; i < _lowShelves.Length; i++)
+        {
+            _correctionStatus[i] = new CorrectionStatus(
+                "DEQ LS",
+                GetLowShelfFrequency(i, upper),
+                0.0,
+                1.0,
+                MaximumCorrectionDb);
+        }
         for (int i = 0; i < _peq.Length; i++)
         {
-            double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
-            double frequency = lower * Math.Pow(upper / lower, fraction);
-            _correctionStatus[i + 1] = new CorrectionStatus(
-                "DEQ PEQ", frequency, 0.0, 1.2, MaximumCorrectionDb);
+            _correctionStatus[i + LowShelfCount] = new CorrectionStatus(
+                "DEQ PEQ",
+                GetPeqFrequency(i, lower, upper),
+                0.0,
+                PeqQValues[i],
+                MaximumCorrectionDb);
         }
         _correctionsInitialized = true;
     }
@@ -448,15 +484,24 @@ public class BassRestore : IFilter
             _sampleRate * 0.49);
         double maxGain = Math.Clamp(MaximumCorrectionDb, 3.0, 96.0);
 
-        var basisFilters = new BiQuadFilter[5];
-        basisFilters[0] = new BiQuadFilter();
-        basisFilters[0].LowShelf(_sampleRate, upper, 1.0, 1.0);
+        var basisFilters = new BiQuadFilter[CorrectionCount];
+        for (int i = 0; i < _lowShelves.Length; i++)
+        {
+            basisFilters[i] = new BiQuadFilter();
+            basisFilters[i].LowShelf(
+                _sampleRate,
+                GetLowShelfFrequency(i, upper),
+                1.0,
+                1.0);
+        }
         for (int i = 0; i < _peq.Length; i++)
         {
-            double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
-            double frequency = lower * Math.Pow(upper / lower, fraction);
-            basisFilters[i + 1] = new BiQuadFilter();
-            basisFilters[i + 1].PeakingEQ(_sampleRate, frequency, 1.2, 1.0);
+            basisFilters[i + LowShelfCount] = new BiQuadFilter();
+            basisFilters[i + LowShelfCount].PeakingEQ(
+                _sampleRate,
+                GetPeqFrequency(i, lower, upper),
+                PeqQValues[i],
+                1.0);
         }
 
         double referenceLevelDb = GetUpperBandReferenceLevel(lower, upper);
@@ -492,10 +537,22 @@ public class BassRestore : IFilter
         }
 
         Array.Clear(_correctionTargets);
+        bool prioritizeBassBoostShelves = UsesBassBoostHouseCurve();
         for (int iteration = 0; iteration < 16; iteration++)
         {
-            for (int filter = 0; filter < _correctionTargets.Length; filter++)
+            for (int filterPosition = 0;
+                filterPosition < _correctionTargets.Length;
+                filterPosition++)
             {
+                int filter = prioritizeBassBoostShelves
+                    ? filterPosition switch
+                    {
+                        0 => 1,
+                        1 => 2,
+                        2 => 0,
+                        _ => filterPosition
+                    }
+                    : filterPosition;
                 double numerator = 0.0;
                 double denominator = 0.0;
                 for (int band = 0; band < BandCount; band++)
@@ -519,10 +576,22 @@ public class BassRestore : IFilter
                 if (denominator <= 1e-12)
                     continue;
 
-                double fittedGain = numerator / denominator;
-                _correctionTargets[filter] = AllowCutting
-                    ? Math.Clamp(fittedGain, -maxGain, maxGain)
-                    : Math.Clamp(fittedGain, 0.0, maxGain);
+                double shelfPenaltyRatio =
+                    prioritizeBassBoostShelves && filter < LowShelfCount
+                        ? filter switch
+                        {
+                            0 => 0.5,
+                            1 => 0.0,
+                            _ => 0.15
+                        }
+                        : 0.0;
+                double fittedGain =
+                    numerator / (denominator * (1.0 + shelfPenaltyRatio));
+                bool narrowPeq = filter >= LowShelfCount &&
+                    PeqQValues[filter - LowShelfCount] >= NarrowPeqMinimumQ;
+                double minimumGain = AllowCutting && !narrowPeq ? -maxGain : 0.0;
+                _correctionTargets[filter] =
+                    Math.Clamp(fittedGain, minimumGain, maxGain);
             }
         }
 
@@ -634,18 +703,37 @@ public class BassRestore : IFilter
             lower + 0.1,
             _sampleRate * 0.49);
 
-        _correctionStatus[0] = new CorrectionStatus(
-            "DEQ LS", upper, _appliedCorrections[0], 1.0, MaximumCorrectionDb);
-        _lowShelf.TransformInPlace(input, currentStream);
-
+        for (int i = 0; i < _lowShelves.Length; i++)
+        {
+            _correctionStatus[i] = new CorrectionStatus(
+                "DEQ LS",
+                GetLowShelfFrequency(i, upper),
+                _appliedCorrections[i],
+                1.0,
+                MaximumCorrectionDb);
+        }
         for (int i = 0; i < _peq.Length; i++)
         {
-            double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
-            double frequency = lower * Math.Pow(upper / lower, fraction);
-            double gain = _appliedCorrections[i + 1];
-            _correctionStatus[i + 1] = new CorrectionStatus(
-                "DEQ PEQ", frequency, gain, 1.2, MaximumCorrectionDb);
-            _peq[i].TransformInPlace(input, currentStream);
+            _correctionStatus[i + LowShelfCount] = new CorrectionStatus(
+                "DEQ PEQ",
+                GetPeqFrequency(i, lower, upper),
+                _appliedCorrections[i + LowShelfCount],
+                PeqQValues[i],
+                MaximumCorrectionDb);
+        }
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 0; i < CorrectionCount; i++)
+            {
+                if ((_appliedCorrections[i] < 0.0) != (pass == 0))
+                    continue;
+
+                if (i < LowShelfCount)
+                    _lowShelves[i].TransformInPlace(input, currentStream);
+                else
+                    _peq[i - LowShelfCount].TransformInPlace(input, currentStream);
+            }
         }
 
         UpdateResponseCurves();
@@ -661,9 +749,11 @@ public class BassRestore : IFilter
 
         for (int pass = 0; pass < 3; pass++)
         {
-            _lowShelf.UpdateGain_LowShelf(_appliedCorrections[0]);
+            for (int filter = 0; filter < _lowShelves.Length; filter++)
+                _lowShelves[filter].UpdateGain_LowShelf(_appliedCorrections[filter]);
             for (int filter = 0; filter < _peq.Length; filter++)
-                _peq[filter].UpdateGain(_appliedCorrections[filter + 1]);
+                _peq[filter].UpdateGain(
+                    _appliedCorrections[filter + LowShelfCount]);
 
             double positiveScale = 1.0;
             for (int band = 0; band < BandCount; band++)
@@ -675,11 +765,14 @@ public class BassRestore : IFilter
 
                 double positiveContribution = 0.0;
                 double negativeContribution = 0.0;
-                double shelfResponse = GetFilterResponseDb(_lowShelf, frequency);
-                if (shelfResponse >= 0.0)
-                    positiveContribution += shelfResponse;
-                else
-                    negativeContribution += shelfResponse;
+                for (int filter = 0; filter < _lowShelves.Length; filter++)
+                {
+                    double response = GetFilterResponseDb(_lowShelves[filter], frequency);
+                    if (response >= 0.0)
+                        positiveContribution += response;
+                    else
+                        negativeContribution += response;
+                }
 
                 for (int filter = 0; filter < _peq.Length; filter++)
                 {
@@ -716,9 +809,11 @@ public class BassRestore : IFilter
             }
         }
 
-        _lowShelf.UpdateGain_LowShelf(_appliedCorrections[0]);
+        for (int filter = 0; filter < _lowShelves.Length; filter++)
+            _lowShelves[filter].UpdateGain_LowShelf(_appliedCorrections[filter]);
         for (int filter = 0; filter < _peq.Length; filter++)
-            _peq[filter].UpdateGain(_appliedCorrections[filter + 1]);
+            _peq[filter].UpdateGain(
+                _appliedCorrections[filter + LowShelfCount]);
     }
 
     private void BuildTargetCurves()
@@ -744,14 +839,41 @@ public class BassRestore : IFilter
         for (int band = 0; band < BandCount; band++)
         {
             double frequency = _frequencyBandsHz[band];
-            double correction =
-                GetFilterResponseDb(_lowShelf, frequency);
+            double correction = 0.0;
+            for (int i = 0; i < _lowShelves.Length; i++)
+                correction += GetFilterResponseDb(_lowShelves[i], frequency);
             for (int i = 0; i < _peq.Length; i++)
                 correction += GetFilterResponseDb(_peq[i], frequency);
 
             _correctionCurveDb[band] = correction;
         }
         BuildTargetCurves();
+    }
+
+    private double GetLowShelfFrequency(int index, double upper)
+    {
+        return index switch
+        {
+            0 => 10.0,
+            1 => 20.0,
+            _ => upper
+        };
+    }
+
+    private bool UsesBassBoostHouseCurve()
+    {
+        return SelectedHouseCurve is
+            HouseCurve.PinkNoiseSloped or
+            HouseCurve.BassBoost6dB or
+            HouseCurve.BassBoost12dB or
+            HouseCurve.BassBoost18dB or
+            HouseCurve.BassBoost24dB;
+    }
+
+    private double GetPeqFrequency(int index, double lower, double upper)
+    {
+        double fraction = (index + 0.5) / _peq.Length;
+        return lower * Math.Pow(upper / lower, fraction);
     }
 
     private double GetFilterResponseDb(BiQuadFilter filter, double frequency)

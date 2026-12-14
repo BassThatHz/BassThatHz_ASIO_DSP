@@ -68,7 +68,7 @@ public class Test_BassRestore
 
         Assert.AreSame(input, result);
         Assert.IsTrue(filter.AnalysisProgress <= 1.0);
-        Assert.AreEqual(5, filter.ActiveCorrections.Count);
+        Assert.AreEqual(15, filter.ActiveCorrections.Count);
         Assert.IsTrue(filter.RollingPeakResponseDb[0] >=
             filter.RollingAverageResponseDb[0]);
         Assert.IsTrue(filter.TargetPeakResponseDb.All(value => value <= 0.0));
@@ -140,7 +140,7 @@ public class Test_BassRestore
     }
 
     [TestMethod]
-    public void ApplySettings_AnchorsLowShelfAtUpperCorrectionFrequency()
+    public void ApplySettings_CreatesThreeLowShelvesAndTwelveBroadToNarrowPeqs()
     {
         var filter = new BassRestore
         {
@@ -151,7 +151,21 @@ public class Test_BassRestore
 
         filter.ApplySettings();
 
-        Assert.AreEqual(30.0, filter.ActiveCorrections[0].FrequencyHz);
+        var corrections = filter.ActiveCorrections;
+        Assert.AreEqual(15, corrections.Count);
+        Assert.AreEqual("DEQ LS", corrections[0].Type);
+        Assert.AreEqual(10.0, corrections[0].FrequencyHz);
+        Assert.AreEqual(20.0, corrections[1].FrequencyHz);
+        Assert.AreEqual(30.0, corrections[2].FrequencyHz);
+
+        var peqs = corrections.Skip(3).ToArray();
+        Assert.AreEqual(12, peqs.Length);
+        Assert.IsTrue(peqs.All(correction => correction.Type == "DEQ PEQ"));
+        Assert.IsTrue(
+            peqs.Zip(peqs.Skip(1), (left, right) => left.Q <= right.Q)
+                .All(isOrdered => isOrdered));
+        Assert.IsTrue(peqs[0].Q < 1.0);
+        Assert.IsTrue(peqs[^1].Q > 3.0);
     }
 
     [TestMethod]
