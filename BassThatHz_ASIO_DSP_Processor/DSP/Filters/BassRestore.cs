@@ -323,14 +323,17 @@ public class BassRestore : IFilter
         Array.Fill(_peakCaptureDb, -120.0);
         Array.Fill(_rollingPeakDb, -120.0);
 
+        double windowSum = 0.0;
         for (int i = 0; i < FftSize; i++)
         {
             int sourceIndex = (_captureWriteIndex + i) % FftSize;
             double hann = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * i / (FftSize - 1));
+            windowSum += hann;
             _fftBuffer[i] = new Complex(_captureBuffer[sourceIndex] * hann, 0.0);
         }
 
         PerformFft(_fftBuffer);
+        double amplitudeScale = 2.0 / windowSum;
 
         for (int band = 0; band < BandCount; band++)
         {
@@ -349,7 +352,7 @@ public class BassRestore : IFilter
             double power = 0.0;
             for (int bin = binLow; bin <= binHigh; bin++)
             {
-                double magnitude = _fftBuffer[bin].Magnitude;
+                double magnitude = _fftBuffer[bin].Magnitude * amplitudeScale;
                 double magnitudeDb = magnitude > 1e-12
                     ? 20.0 * Math.Log10(magnitude)
                     : -120.0;

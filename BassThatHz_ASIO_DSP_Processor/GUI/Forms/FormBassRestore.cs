@@ -210,7 +210,8 @@ public partial class FormBassRestore : Form
         _memoryTrackBar = new TrackBar
         {
             Location = new System.Drawing.Point(375, 344),
-            Size = new System.Drawing.Size(165, 35),
+            Size = new System.Drawing.Size(165, 32),
+            AutoSize = false,
             Minimum = 1,
             Maximum = 480,
             TickFrequency = 30,
@@ -235,7 +236,8 @@ public partial class FormBassRestore : Form
         _pollTrackBar = new TrackBar
         {
             Location = new System.Drawing.Point(650, 344),
-            Size = new System.Drawing.Size(130, 35),
+            Size = new System.Drawing.Size(130, 32),
+            AutoSize = false,
             Minimum = 1,
             Maximum = 100,
             TickFrequency = 10,
@@ -332,6 +334,11 @@ public partial class FormBassRestore : Form
         Controls.Add(peakOffsetLabel);
         Controls.Add(_peakOffsetText);
         Controls.Add(_activeFiltersList);
+
+        _lowerFrequencyText.BringToFront();
+        _upperFrequencyText.BringToFront();
+        _averageOffsetText.BringToFront();
+        _peakOffsetText.BringToFront();
 
         SaveAndClose_BTN.Location = new System.Drawing.Point(780, 602);
         SaveAndClose_BTN.Size = new System.Drawing.Size(145, 25);
@@ -434,7 +441,8 @@ public partial class FormBassRestore : Form
             _bassRestore.TargetPeakOffsetDb = peakOffset;
 
         _bassRestore.ApplySettings();
-        RefreshBassRestoreChart();
+        _bassRestore.ResetAnalysis();
+        ClearAnalysisDisplay();
     }
 
     private void EnsureBassRestoreSeries()
@@ -511,9 +519,10 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisX.Minimum = 1;
             _chartArea0.AxisX.Maximum = 20000;
             _chartArea0.AxisX.IsLogarithmic = true;
-            _chartArea0.AxisY.Minimum = -120;
-            _chartArea0.AxisY.Maximum = 30;
+            _chartArea0.AxisY.Minimum = -144;
+            _chartArea0.AxisY.Maximum = 0;
             _chartArea0.AxisY.Interval = 12;
+            _chartArea0.AxisY.Title = "Magnitude (dBFS)";
         }
 
         GPEQ_Chart.ResumeLayout();
@@ -657,12 +666,12 @@ public partial class FormBassRestore : Form
         double Local_MaxDb = 0;
         chartArea.AxisY.Maximum = Local_MaxDb;
 
-        double Local_MinDb = -144; 
+        double Local_MinDb = -144;
         chartArea.AxisY.Minimum = Local_MinDb;
 
         chartArea.AxisY.MinorGrid.Enabled = true;
         chartArea.AxisY.MinorGrid.Interval = 3;
-        chartArea.AxisY.Title = "Magnitude (dB)";
+        chartArea.AxisY.Title = "Magnitude (dBFS)";
 
         // Configure X-axis (frequency)
         chartArea.AxisX.IntervalType = DateTimeIntervalType.Number;
