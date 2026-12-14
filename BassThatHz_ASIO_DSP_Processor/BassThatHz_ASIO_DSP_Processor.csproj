@@ -118,6 +118,9 @@
     <Compile Update="GUI\Controls\Filters\BiQuadFilterControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Update="GUI\Forms\FormBassRestore.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Update="GUI\Tabs\ctl_DSPConfigPage.cs">
       <SubType>UserControl</SubType>
     </Compile>
