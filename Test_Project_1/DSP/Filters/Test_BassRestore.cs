@@ -26,12 +26,26 @@ public class Test_BassRestore
         Assert.AreEqual(10.0, filter.PollingIntervalSeconds);
         Assert.IsTrue(filter.UpperCorrectionFrequencyHz >=
             filter.LowerCorrectionFrequencyHz);
-        Assert.AreEqual(144.0, filter.MaximumCorrectionDb);
+        Assert.AreEqual(51.0, filter.MaximumCorrectionDb);
         Assert.AreEqual(64, filter.FrequencyBandsHz.Count);
         Assert.AreEqual(64, filter.RollingAverageResponseDb.Count);
         Assert.AreEqual(64, filter.RollingPeakResponseDb.Count);
         Assert.AreEqual(64, filter.TargetAverageResponseDb.Count);
         Assert.AreEqual(64, filter.TargetPeakResponseDb.Count);
+    }
+
+    [TestMethod]
+    public void Defaults_UseEightHourMemoryAndThreeDbMaximumCorrection()
+    {
+        var filter = new BassRestore();
+
+        Assert.AreEqual(480.0 * 60.0, filter.AnalysisMemorySeconds);
+        Assert.AreEqual(3.0, filter.MaximumCorrectionDb);
+
+        filter.MaximumCorrectionDb = 100.0;
+        filter.ApplySettings();
+
+        Assert.AreEqual(96.0, filter.MaximumCorrectionDb);
     }
 
     [TestMethod]

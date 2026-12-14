@@ -143,7 +143,7 @@ public class BassRestore : IFilter
 
     public HouseCurve SelectedHouseCurve { get; set; } = HouseCurve.Flat;
 
-    public double AnalysisMemorySeconds { get; set; } = 60.0;
+    public double AnalysisMemorySeconds { get; set; } = MaximumMemorySeconds;
 
     public double PollingIntervalSeconds { get; set; } = 1.0;
 
@@ -151,7 +151,7 @@ public class BassRestore : IFilter
 
     public double UpperCorrectionFrequencyHz { get; set; } = 30.0;
 
-    public double MaximumCorrectionDb { get; set; } = 144.0;
+    public double MaximumCorrectionDb { get; set; } = 3.0;
 
     public bool AllowCutting { get; set; }
 
@@ -268,7 +268,10 @@ public class BassRestore : IFilter
             UpperCorrectionFrequencyHz,
             LowerCorrectionFrequencyHz + 0.1,
             Math.Max(LowerCorrectionFrequencyHz + 0.1, _sampleRate * 0.49));
-        MaximumCorrectionDb = 144.0;
+        MaximumCorrectionDb = Math.Clamp(
+            Math.Round(MaximumCorrectionDb / 3.0, MidpointRounding.AwayFromZero) * 3.0,
+            3.0,
+            96.0);
 
         InitializeCorrections();
         BuildTargetCurves();
@@ -443,7 +446,7 @@ public class BassRestore : IFilter
             UpperCorrectionFrequencyHz,
             lower + 0.1,
             _sampleRate * 0.49);
-        double maxGain = Math.Clamp(MaximumCorrectionDb, 0.0, 144.0);
+        double maxGain = Math.Clamp(MaximumCorrectionDb, 3.0, 96.0);
 
         var basisFilters = new BiQuadFilter[5];
         basisFilters[0] = new BiQuadFilter();

@@ -52,6 +52,7 @@ public partial class FormBassRestore : Form
     private ComboBox? _houseCurveCombo;
     private TrackBar? _memoryTrackBar;
     private TrackBar? _pollTrackBar;
+    private TrackBar? _maximumCorrectionTrackBar;
     private TextBox? _lowerFrequencyText;
     private TextBox? _upperFrequencyText;
     private CheckBox? _allowCuttingCheckBox;
@@ -59,6 +60,7 @@ public partial class FormBassRestore : Form
     private System.Windows.Forms.Timer? _refreshTimer;
     private Label? _memoryLabel;
     private Label? _pollLabel;
+    private Label? _maximumCorrectionLabel;
     private Button? _saveButton;
     private Button? _resetButton;
     #endregion
@@ -252,6 +254,36 @@ public partial class FormBassRestore : Form
         _pollLabel.Text =
             $"Polling: {_pollTrackBar.Value / 10.0:0.0} s";
 
+        _maximumCorrectionLabel = new Label
+        {
+            Location = new System.Drawing.Point(785, 350),
+            Size = new System.Drawing.Size(105, 20),
+            Text = "Max DEQ:"
+        };
+        _maximumCorrectionTrackBar = new TrackBar
+        {
+            Location = new System.Drawing.Point(890, 344),
+            Size = new System.Drawing.Size(225, 32),
+            AutoSize = false,
+            Minimum = 1,
+            Maximum = 32,
+            TickFrequency = 3,
+            Value = (int)Math.Clamp(
+                Math.Round(
+                    _bassRestore.MaximumCorrectionDb / 3.0,
+                    MidpointRounding.AwayFromZero),
+                1,
+                32)
+        };
+        _maximumCorrectionTrackBar.ValueChanged += (s, e) =>
+        {
+            if (_maximumCorrectionLabel != null)
+                _maximumCorrectionLabel.Text =
+                    $"Max DEQ: {_maximumCorrectionTrackBar.Value * 3} dB";
+        };
+        _maximumCorrectionLabel.Text =
+            $"Max DEQ: {_maximumCorrectionTrackBar.Value * 3} dB";
+
         var lowerLabel = new Label
         {
             Location = new System.Drawing.Point(10, 390),
@@ -305,6 +337,8 @@ public partial class FormBassRestore : Form
         Controls.Add(_memoryTrackBar);
         Controls.Add(_pollLabel);
         Controls.Add(_pollTrackBar);
+        Controls.Add(_maximumCorrectionLabel);
+        Controls.Add(_maximumCorrectionTrackBar);
         Controls.Add(lowerLabel);
         Controls.Add(_lowerFrequencyText);
         Controls.Add(upperLabel);
@@ -386,6 +420,9 @@ public partial class FormBassRestore : Form
         if (_pollTrackBar != null)
             _bassRestore.PollingIntervalSeconds =
                 _pollTrackBar.Value / 10.0;
+        if (_maximumCorrectionTrackBar != null)
+            _bassRestore.MaximumCorrectionDb =
+                _maximumCorrectionTrackBar.Value * 3.0;
         if (_lowerFrequencyText != null &&
             double.TryParse(
                 _lowerFrequencyText.Text,
