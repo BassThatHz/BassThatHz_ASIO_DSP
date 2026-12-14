@@ -82,6 +82,9 @@ public class BassRestore : IFilter
     private readonly double[] _correctionCurveDb = new double[BandCount];
 
     [IgnoreDataMember]
+    private readonly double[,] _filterResponseBasis = new double[5, BandCount];
+
+    [IgnoreDataMember]
     private readonly double[] _frequencyBandsHz = CreateFrequencyBands();
 
     [IgnoreDataMember]
@@ -130,8 +133,12 @@ public class BassRestore : IFilter
     {
         for (int i = 0; i < _peq.Length; i++)
             _peq[i] = new BiQuadFilter();
-        Array.Fill(_rollingPeakDb, -120.0);
+        Array.Fill(_rollingPeakDb, -144.0);
         Array.Fill(_peakCaptureDb, -120.0);
+        Array.Fill(_rollingAverageDb, -144.0);
+        Array.Fill(_targetAverageDb, -144.0);
+        Array.Fill(_targetPeakDb, -144.0);
+        InitializeCorrections();
     }
 
     public HouseCurve SelectedHouseCurve { get; set; } = HouseCurve.Flat;
@@ -146,9 +153,7 @@ public class BassRestore : IFilter
 
     public double MaximumCorrectionDb { get; set; } = 18.0;
 
-    public double TargetAverageOffsetDb { get; set; } = 0.0;
-
-    public double TargetPeakOffsetDb { get; set; } = 0.0;
+    public bool AllowCutting { get; set; }
 
     [IgnoreDataMember]
     public IReadOnlyList<double> FrequencyBandsHz => _frequencyBandsHz;
@@ -389,15 +394,14 @@ public class BassRestore : IFilter
     {
         if (_history.Count == 0)
         {
-            Array.Clear(_rollingAverageDb);
-            Array.Clear(_rollingPeakDb);
-            Array.Fill(_rollingPeakDb, -120.0);
+            Array.Fill(_rollingAverageDb, -144.0);
+            Array.Fill(_rollingPeakDb, -144.0);
             Array.Clear(_peakCaptureDb);
             Array.Fill(_peakCaptureDb, -120.0);
             return;
         }
 
-        Array.Clear(_rollingPeakDb);
+        Array.Fill(_rollingPeakDb, -144.0);
         double[] averagePower = new double[BandCount];
         for (int i = 0; i < _history.Count; i++)
         {
@@ -433,7 +437,6 @@ public class BassRestore : IFilter
         if (!_correctionsInitialized)
             InitializeCorrections();
 
-        BuildTargetCurves();
         double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
         double upper = Math.Clamp(
             UpperCorrectionFrequencyHz,
@@ -441,35 +444,140 @@ public class BassRestore : IFilter
             _sampleRate * 0.49);
         double maxGain = Math.Clamp(MaximumCorrectionDb, 0.0, 24.0);
 
-        _correctionTargets[0] = CalculateFilterTarget(lower, lower, upper,
-            true, maxGain);
+        var basisFilters = new BiQuadFilter[5];
+        basisFilters[0] = new BiQuadFilter();
+        basisFilters[0].LowShelf(_sampleRate, lower, 1.0, 1.0);
         for (int i = 0; i < _peq.Length; i++)
         {
             double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
             double frequency = lower * Math.Pow(upper / lower, fraction);
-            _correctionTargets[i + 1] = CalculateFilterTarget(
-                frequency, lower, upper, false, maxGain);
+            basisFilters[i + 1] = new BiQuadFilter();
+            basisFilters[i + 1].PeakingEQ(_sampleRate, frequency, 1.2, 1.0);
         }
 
+        double desiredMeanDb = 0.0;
+        int inRangeBandCount = 0;
         for (int band = 0; band < BandCount; band++)
         {
             double frequency = _frequencyBandsHz[band];
-            double shelfOctaves = Math.Log2(Math.Max(0.001, frequency / lower));
-            double shelfContribution =
-                _correctionTargets[0] / (1.0 + Math.Pow(2.0, shelfOctaves * 2.0));
-            double correction = shelfContribution;
-
-            for (int i = 0; i < _peq.Length; i++)
+            if (frequency >= lower && frequency <= upper &&
+                _rollingAverageDb[band] > -144.0)
             {
-                double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
-                double center = lower * Math.Pow(upper / lower, fraction);
-                double octaves = Math.Log2(frequency / center);
-                correction += _correctionTargets[i + 1] *
-                    Math.Exp(-0.5 * Math.Pow(octaves * 1.8, 2.0));
+                desiredMeanDb += _rollingAverageDb[band];
+                inRangeBandCount++;
+            }
+        }
+        desiredMeanDb = inRangeBandCount > 0
+            ? desiredMeanDb / inRangeBandCount
+            : -144.0;
+
+        var desiredCorrection = new double[BandCount];
+        for (int band = 0; band < BandCount; band++)
+        {
+            double frequency = _frequencyBandsHz[band];
+            if (frequency < lower || frequency > upper ||
+                _rollingAverageDb[band] <= -144.0)
+            {
+                desiredCorrection[band] = 0.0;
+                continue;
             }
 
-            _correctionCurveDb[band] = correction;
+            double target = desiredMeanDb + GetHouseCurveDb(frequency);
+            double correction = target - _rollingAverageDb[band];
+            double headroomDb = Math.Max(0.0, -_rollingPeakDb[band]);
+            correction = AllowCutting
+                ? Math.Clamp(correction, -maxGain, Math.Min(maxGain, headroomDb))
+                : Math.Clamp(correction, 0.0, Math.Min(maxGain, headroomDb));
+            desiredCorrection[band] = correction;
         }
+
+        Array.Clear(_filterResponseBasis);
+        for (int filter = 0; filter < basisFilters.Length; filter++)
+        {
+            for (int band = 0; band < BandCount; band++)
+            {
+                _filterResponseBasis[filter, band] =
+                    GetFilterResponseDb(basisFilters[filter], _frequencyBandsHz[band]);
+            }
+        }
+
+        Array.Clear(_correctionTargets);
+        for (int iteration = 0; iteration < 16; iteration++)
+        {
+            for (int filter = 0; filter < _correctionTargets.Length; filter++)
+            {
+                double numerator = 0.0;
+                double denominator = 0.0;
+                for (int band = 0; band < BandCount; band++)
+                {
+                    if (_frequencyBandsHz[band] < lower ||
+                        _frequencyBandsHz[band] > upper)
+                        continue;
+
+                    double response = _filterResponseBasis[filter, band];
+                    double residual = desiredCorrection[band];
+                    for (int other = 0; other < _correctionTargets.Length; other++)
+                    {
+                        if (other != filter)
+                            residual -= _filterResponseBasis[other, band] *
+                                _correctionTargets[other];
+                    }
+                    numerator += response * residual;
+                    denominator += response * response;
+                }
+
+                if (denominator <= 1e-12)
+                    continue;
+
+                double fittedGain = numerator / denominator;
+                _correctionTargets[filter] = AllowCutting
+                    ? Math.Clamp(fittedGain, -maxGain, maxGain)
+                    : Math.Clamp(fittedGain, 0.0, maxGain);
+            }
+        }
+
+        double positiveScale = 1.0;
+        for (int band = 0; band < BandCount; band++)
+        {
+            if (_frequencyBandsHz[band] < lower ||
+                _frequencyBandsHz[band] > upper)
+                continue;
+
+            double positiveContribution = 0.0;
+            double negativeContribution = 0.0;
+            for (int filter = 0; filter < _correctionTargets.Length; filter++)
+            {
+                double contribution = _filterResponseBasis[filter, band] *
+                    _correctionTargets[filter];
+                if (contribution > 0.0)
+                    positiveContribution += contribution;
+                else
+                    negativeContribution += contribution;
+            }
+
+            double headroomDb = Math.Max(0.0, -_rollingPeakDb[band]);
+            if (positiveContribution > 1e-9 &&
+                positiveContribution + negativeContribution > headroomDb)
+            {
+                positiveScale = Math.Min(
+                    positiveScale,
+                    Math.Clamp(
+                        (headroomDb - negativeContribution) / positiveContribution,
+                        0.0,
+                        1.0));
+            }
+        }
+
+        if (positiveScale < 1.0)
+        {
+            for (int filter = 0; filter < _correctionTargets.Length; filter++)
+            {
+                if (_correctionTargets[filter] > 0.0)
+                    _correctionTargets[filter] *= positiveScale;
+            }
+        }
+
+        BuildTargetCurves();
     }
 
     private void ResetAnalysisState()
@@ -479,8 +587,9 @@ public class BassRestore : IFilter
         Array.Clear(_captureDb);
         Array.Fill(_peakCaptureDb, -120.0);
         Array.Clear(_rollingAverageDb);
+        Array.Fill(_rollingAverageDb, -144.0);
         Array.Clear(_rollingPeakDb);
-        Array.Fill(_rollingPeakDb, -120.0);
+        Array.Fill(_rollingPeakDb, -144.0);
         Array.Clear(_correctionCurveDb);
         _history.Clear();
         _captureWriteIndex = 0;
@@ -489,26 +598,7 @@ public class BassRestore : IFilter
         _peakAtLastCapture = 0.0;
         _lastCaptureUtc = DateTime.MinValue;
         InitializeCorrections();
-    }
-
-    private double CalculateFilterTarget(
-        double frequency,
-        double lower,
-        double upper,
-        bool lowShelf,
-        double maxGain)
-    {
-        int index = ClosestFrequencyIndex(frequency);
-        double target = lowShelf
-            ? (_targetAverageDb[index] + _targetPeakDb[index]) * 0.5
-            : _targetPeakDb[index];
-        double measured = lowShelf
-            ? (_rollingAverageDb[index] + _rollingPeakDb[index]) * 0.5
-            : (_rollingAverageDb[index] + _rollingPeakDb[index]) * 0.5;
-        double residual = target - measured;
-        if (!double.IsFinite(residual))
-            residual = 0.0;
-        return Math.Clamp(residual, -maxGain, maxGain);
+        BuildTargetCurves();
     }
 
     private void ApplyDynamicCorrections(
@@ -519,22 +609,27 @@ public class BassRestore : IFilter
         if (!_correctionsInitialized)
             InitializeCorrections();
 
-        double clipProtection = blockPeak > 0.5
-            ? 0.5 / blockPeak
-            : 1.0;
-        clipProtection = Math.Clamp(clipProtection, 0.15, 1.0);
+        double blockHeadroomDb = blockPeak > 0.0
+            ? Math.Max(0.0, -20.0 * Math.Log10(blockPeak))
+            : MaximumCorrectionDb;
+        double blockBoostScale = 1.0;
+        double maximumCorrection = 0.0;
+        for (int i = 0; i < _correctionCurveDb.Length; i++)
+            maximumCorrection = Math.Max(maximumCorrection, _correctionCurveDb[i]);
+        if (maximumCorrection > blockHeadroomDb && maximumCorrection > 0.0)
+            blockBoostScale = blockHeadroomDb / maximumCorrection;
 
         for (int i = 0; i < _correctionTargets.Length; i++)
         {
-            double target = i == 0
-                ? Math.Max(0.0, _correctionTargets[i]) * clipProtection
-                : Math.Max(-MaximumCorrectionDb * 0.5,
-                    Math.Min(MaximumCorrectionDb, _correctionTargets[i])) *
-                  clipProtection;
+            double target = _correctionTargets[i];
+            if (!AllowCutting)
+                target = Math.Max(0.0, target);
+            if (target > 0.0)
+                target *= blockBoostScale;
 
             double current = _appliedCorrections[i];
-            bool movingTowardTarget = Math.Abs(target) > Math.Abs(current);
-            double coefficient = movingTowardTarget ? 0.995 : 0.97;
+            bool increasingGain = Math.Abs(target) > Math.Abs(current);
+            double coefficient = increasingGain ? 0.995 : 0.97;
             double applied = current * coefficient + target * (1.0 - coefficient);
 
             if (Math.Abs(applied) < 0.01)
@@ -542,13 +637,13 @@ public class BassRestore : IFilter
             _appliedCorrections[i] = applied;
         }
 
+        ApplyCorrectionsWithHeadroom(blockHeadroomDb);
         double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
         double upper = Math.Clamp(
             UpperCorrectionFrequencyHz,
             lower + 0.1,
             _sampleRate * 0.49);
 
-        _lowShelf.UpdateGain_LowShelf(_appliedCorrections[0]);
         _correctionStatus[0] = new CorrectionStatus(
             "DEQ LS", lower, _appliedCorrections[0], 1.0, MaximumCorrectionDb);
         _lowShelf.TransformInPlace(input, currentStream);
@@ -558,11 +653,82 @@ public class BassRestore : IFilter
             double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
             double frequency = lower * Math.Pow(upper / lower, fraction);
             double gain = _appliedCorrections[i + 1];
-            _peq[i].UpdateGain(gain);
             _correctionStatus[i + 1] = new CorrectionStatus(
                 "DEQ PEQ", frequency, gain, 1.2, MaximumCorrectionDb);
             _peq[i].TransformInPlace(input, currentStream);
         }
+
+        UpdateResponseCurves();
+    }
+
+    private void ApplyCorrectionsWithHeadroom(double blockHeadroomDb)
+    {
+        double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
+        double upper = Math.Clamp(
+            UpperCorrectionFrequencyHz,
+            lower + 0.1,
+            _sampleRate * 0.49);
+
+        for (int pass = 0; pass < 3; pass++)
+        {
+            _lowShelf.UpdateGain_LowShelf(_appliedCorrections[0]);
+            for (int filter = 0; filter < _peq.Length; filter++)
+                _peq[filter].UpdateGain(_appliedCorrections[filter + 1]);
+
+            double positiveScale = 1.0;
+            for (int band = 0; band < BandCount; band++)
+            {
+                double frequency = _frequencyBandsHz[band];
+                if (frequency < lower || frequency > upper ||
+                    _rollingAverageDb[band] <= -144.0)
+                    continue;
+
+                double positiveContribution = 0.0;
+                double negativeContribution = 0.0;
+                double shelfResponse = GetFilterResponseDb(_lowShelf, frequency);
+                if (shelfResponse >= 0.0)
+                    positiveContribution += shelfResponse;
+                else
+                    negativeContribution += shelfResponse;
+
+                for (int filter = 0; filter < _peq.Length; filter++)
+                {
+                    double response = GetFilterResponseDb(_peq[filter], frequency);
+                    if (response >= 0.0)
+                        positiveContribution += response;
+                    else
+                        negativeContribution += response;
+                }
+
+                double availableHeadroom = Math.Min(
+                    Math.Max(0.0, -_rollingPeakDb[band]),
+                    blockHeadroomDb);
+                if (positiveContribution > 1e-9 &&
+                    positiveContribution + negativeContribution > availableHeadroom)
+                {
+                    positiveScale = Math.Min(
+                        positiveScale,
+                        Math.Clamp(
+                            (availableHeadroom - negativeContribution) /
+                                positiveContribution,
+                            0.0,
+                            1.0));
+                }
+            }
+
+            if (positiveScale >= 0.999)
+                break;
+
+            for (int filter = 0; filter < _appliedCorrections.Length; filter++)
+            {
+                if (_appliedCorrections[filter] > 0.0)
+                    _appliedCorrections[filter] *= positiveScale;
+            }
+        }
+
+        _lowShelf.UpdateGain_LowShelf(_appliedCorrections[0]);
+        for (int filter = 0; filter < _peq.Length; filter++)
+            _peq[filter].UpdateGain(_appliedCorrections[filter + 1]);
     }
 
     private void BuildTargetCurves()
@@ -570,12 +736,43 @@ public class BassRestore : IFilter
         for (int i = 0; i < BandCount; i++)
         {
             double frequency = _frequencyBandsHz[i];
-            double target = GetHouseCurveDb(frequency);
-            _targetAverageDb[i] =
-                target + TargetAverageOffsetDb;
-            _targetPeakDb[i] =
-                target + TargetPeakOffsetDb;
+            double correction = _correctionCurveDb[i];
+
+            _targetAverageDb[i] = Math.Clamp(
+                _rollingAverageDb[i] + correction,
+                -144.0,
+                0.0);
+            _targetPeakDb[i] = Math.Clamp(
+                _rollingPeakDb[i] + correction,
+                -144.0,
+                0.0);
         }
+    }
+
+    private void UpdateResponseCurves()
+    {
+        for (int band = 0; band < BandCount; band++)
+        {
+            double frequency = _frequencyBandsHz[band];
+            double correction =
+                GetFilterResponseDb(_lowShelf, frequency);
+            for (int i = 0; i < _peq.Length; i++)
+                correction += GetFilterResponseDb(_peq[i], frequency);
+
+            _correctionCurveDb[band] = correction;
+        }
+        BuildTargetCurves();
+    }
+
+    private double GetFilterResponseDb(BiQuadFilter filter, double frequency)
+    {
+        double omega = 2.0 * Math.PI * frequency / _sampleRate;
+        Complex z1 = Complex.FromPolarCoordinates(1.0, -omega);
+        Complex z2 = z1 * z1;
+        Complex numerator = filter.a0 + filter.a1 * z1 + filter.a2 * z2;
+        Complex denominator = Complex.One + filter.a3 * z1 + filter.a4 * z2;
+        double magnitude = numerator.Magnitude / Math.Max(1e-15, denominator.Magnitude);
+        return magnitude > 1e-12 ? 20.0 * Math.Log10(magnitude) : -120.0;
     }
 
     private double GetHouseCurveDb(double frequency)

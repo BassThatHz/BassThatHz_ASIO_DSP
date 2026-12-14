@@ -54,8 +54,7 @@ public partial class FormBassRestore : Form
     private TrackBar? _pollTrackBar;
     private TextBox? _lowerFrequencyText;
     private TextBox? _upperFrequencyText;
-    private TextBox? _averageOffsetText;
-    private TextBox? _peakOffsetText;
+    private CheckBox? _allowCuttingCheckBox;
     private ListBox? _activeFiltersList;
     private System.Windows.Forms.Timer? _refreshTimer;
     private Label? _memoryLabel;
@@ -281,32 +280,13 @@ public partial class FormBassRestore : Form
                 System.Globalization.CultureInfo.InvariantCulture)
         };
 
-        var averageOffsetLabel = new Label
+        _allowCuttingCheckBox = new CheckBox
         {
-            Location = new System.Drawing.Point(520, 390),
-            Size = new System.Drawing.Size(120, 20),
-            Text = "Average offset dB:"
-        };
-        _averageOffsetText = new TextBox
-        {
-            Location = new System.Drawing.Point(640, 387),
-            Size = new System.Drawing.Size(70, 23),
-            Text = _bassRestore.TargetAverageOffsetDb.ToString(
-                System.Globalization.CultureInfo.InvariantCulture)
-        };
-
-        var peakOffsetLabel = new Label
-        {
-            Location = new System.Drawing.Point(720, 390),
-            Size = new System.Drawing.Size(100, 20),
-            Text = "Peak offset dB:"
-        };
-        _peakOffsetText = new TextBox
-        {
-            Location = new System.Drawing.Point(820, 387),
-            Size = new System.Drawing.Size(70, 23),
-            Text = _bassRestore.TargetPeakOffsetDb.ToString(
-                System.Globalization.CultureInfo.InvariantCulture)
+            Location = new System.Drawing.Point(530, 388),
+            Size = new System.Drawing.Size(160, 24),
+            Text = "Allow cutting EQ",
+            Checked = _bassRestore.AllowCutting,
+            AutoSize = true
         };
 
         _activeFiltersList = new ListBox
@@ -329,16 +309,11 @@ public partial class FormBassRestore : Form
         Controls.Add(_lowerFrequencyText);
         Controls.Add(upperLabel);
         Controls.Add(_upperFrequencyText);
-        Controls.Add(averageOffsetLabel);
-        Controls.Add(_averageOffsetText);
-        Controls.Add(peakOffsetLabel);
-        Controls.Add(_peakOffsetText);
+        Controls.Add(_allowCuttingCheckBox);
         Controls.Add(_activeFiltersList);
 
         _lowerFrequencyText.BringToFront();
         _upperFrequencyText.BringToFront();
-        _averageOffsetText.BringToFront();
-        _peakOffsetText.BringToFront();
 
         SaveAndClose_BTN.Location = new System.Drawing.Point(780, 602);
         SaveAndClose_BTN.Size = new System.Drawing.Size(145, 25);
@@ -425,20 +400,8 @@ public partial class FormBassRestore : Form
                 System.Globalization.CultureInfo.InvariantCulture,
                 out double upper))
             _bassRestore.UpperCorrectionFrequencyHz = upper;
-        if (_averageOffsetText != null &&
-            double.TryParse(
-                _averageOffsetText.Text,
-                System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out double averageOffset))
-            _bassRestore.TargetAverageOffsetDb = averageOffset;
-        if (_peakOffsetText != null &&
-            double.TryParse(
-                _peakOffsetText.Text,
-                System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out double peakOffset))
-            _bassRestore.TargetPeakOffsetDb = peakOffset;
+        if (_allowCuttingCheckBox != null)
+            _bassRestore.AllowCutting = _allowCuttingCheckBox.Checked;
 
         _bassRestore.ApplySettings();
         _bassRestore.ResetAnalysis();
@@ -489,6 +452,9 @@ public partial class FormBassRestore : Form
             series.Color = colors[i];
             series.IsVisibleInLegend = true;
             series.Legend = "BassRestoreLegend";
+            series.YAxisType = i == names.Length - 1
+                ? AxisType.Primary
+                : AxisType.Secondary;
         }
     }
 
@@ -519,10 +485,15 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisX.Minimum = 1;
             _chartArea0.AxisX.Maximum = 20000;
             _chartArea0.AxisX.IsLogarithmic = true;
-            _chartArea0.AxisY.Minimum = -144;
-            _chartArea0.AxisY.Maximum = 0;
-            _chartArea0.AxisY.Interval = 12;
-            _chartArea0.AxisY.Title = "Magnitude (dBFS)";
+            _chartArea0.AxisY.Minimum = -24;
+            _chartArea0.AxisY.Maximum = 24;
+            _chartArea0.AxisY.Interval = 6;
+            _chartArea0.AxisY.Title = "Correction EQ (dB)";
+            _chartArea0.AxisY2.Minimum = -144;
+            _chartArea0.AxisY2.Maximum = 0;
+            _chartArea0.AxisY2.Interval = 12;
+            _chartArea0.AxisY2.Title = "Magnitude (dBFS)";
+            _chartArea0.AxisY2.MajorGrid.Enabled = false;
         }
 
         GPEQ_Chart.ResumeLayout();
@@ -657,21 +628,21 @@ public partial class FormBassRestore : Form
 
         var chartArea = _chartArea0 ?? chartControl.ChartAreas[0];
 
-        // Configure magnitude axis (primary Y-axis)
+        // The primary left axis shows correction gain; dBFS response series use AxisY2.
         chartArea.AxisY.Interval = 12;
         chartArea.AxisY.IntervalType = DateTimeIntervalType.Number;
         //DEFECT FIX: double.Parse on user-editable text boxes escalated a half-typed value into
         //the "A fatal error has occured / abort the app?" dialog. Fall back to the existing axis
         //bounds when the text is not a valid number.
-        double Local_MaxDb = 0;
+        double Local_MaxDb = 24;
         chartArea.AxisY.Maximum = Local_MaxDb;
 
-        double Local_MinDb = -144;
+        double Local_MinDb = -24;
         chartArea.AxisY.Minimum = Local_MinDb;
 
         chartArea.AxisY.MinorGrid.Enabled = true;
         chartArea.AxisY.MinorGrid.Interval = 3;
-        chartArea.AxisY.Title = "Magnitude (dBFS)";
+        chartArea.AxisY.Title = "Correction EQ (dB)";
 
         // Configure X-axis (frequency)
         chartArea.AxisX.IntervalType = DateTimeIntervalType.Number;
@@ -682,17 +653,17 @@ public partial class FormBassRestore : Form
         chartArea.AxisX.IsLogarithmic = true;
         chartArea.AxisX.Title = "Frequency (Hz)";
 
-        // Configure secondary Y-axis for Phase
-        chartArea.AxisY2.Title = "Phase (Degrees)";
+        // Configure secondary Y-axis for response magnitude in dBFS.
+        chartArea.AxisY2.Title = "Magnitude (dBFS)";
         chartArea.AxisY2.MajorGrid.Enabled = false;
         chartArea.AxisY2.MinorGrid.Enabled = false;
-        chartArea.AxisY2.Minimum = -180;
-        chartArea.AxisY2.Maximum = 180;
-        chartArea.AxisY2.Interval = 90;
+        chartArea.AxisY2.Minimum = -144;
+        chartArea.AxisY2.Maximum = 0;
+        chartArea.AxisY2.Interval = 12;
 
         var series1 = _seriesMag ?? chartControl.Series.FindByName("Series1") ?? chartControl.Series.Add("Series1");
 
-        series1.YAxisType = AxisType.Primary;
+        series1.YAxisType = AxisType.Secondary;
         series1.ChartType = SeriesChartType.Line;
         series1.Color = System.Drawing.Color.Blue;
         series1.BorderWidth = 2;

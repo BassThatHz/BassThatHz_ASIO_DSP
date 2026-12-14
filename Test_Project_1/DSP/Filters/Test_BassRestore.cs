@@ -53,6 +53,34 @@ public class Test_BassRestore
         Assert.AreSame(input, result);
         Assert.IsTrue(filter.AnalysisProgress <= 1.0);
         Assert.AreEqual(5, filter.ActiveCorrections.Count);
+        Assert.IsTrue(filter.RollingPeakResponseDb[0] >=
+            filter.RollingAverageResponseDb[0]);
+        Assert.IsTrue(filter.TargetPeakResponseDb.All(value => value <= 0.0));
+        Assert.IsTrue(filter.TargetAverageResponseDb.All(value => value <= 0.0));
+        for (int band = 0; band < filter.FrequencyBandsHz.Count; band++)
+        {
+            double expectedAverage = Math.Clamp(
+                filter.RollingAverageResponseDb[band] +
+                filter.CorrectionCurveDb[band],
+                -144.0,
+                0.0);
+            double expectedPeak = Math.Clamp(
+                filter.RollingPeakResponseDb[band] +
+                filter.CorrectionCurveDb[band],
+                -144.0,
+                0.0);
+            Assert.AreEqual(expectedAverage, filter.TargetAverageResponseDb[band], 0.001);
+            Assert.AreEqual(expectedPeak, filter.TargetPeakResponseDb[band], 0.001);
+            if (filter.FrequencyBandsHz[band] >= filter.LowerCorrectionFrequencyHz &&
+                filter.FrequencyBandsHz[band] <= filter.UpperCorrectionFrequencyHz)
+            {
+                Assert.IsTrue(
+                    filter.CorrectionCurveDb[band] <=
+                        Math.Max(0.0, -filter.RollingPeakResponseDb[band]) + 0.1,
+                    $"Correction exceeded headroom at {filter.FrequencyBandsHz[band]:0.0} Hz.");
+            }
+        }
+        Assert.IsTrue(filter.ActiveCorrections.All(item => item.GainDb >= 0.0));
     }
 
     [TestMethod]
@@ -67,8 +95,8 @@ public class Test_BassRestore
         filter.Transform(new double[1], new DSP_Stream());
 
         Assert.IsFalse(filter.AnalysisResetPending);
-        Assert.IsTrue(filter.RollingPeakResponseDb.All(value => value == -120.0));
-        Assert.IsTrue(filter.RollingAverageResponseDb.All(value => value == 0.0));
+        Assert.IsTrue(filter.RollingPeakResponseDb.All(value => value == -144.0));
+        Assert.IsTrue(filter.RollingAverageResponseDb.All(value => value == -144.0));
         Assert.IsTrue(filter.CorrectionCurveDb.All(value => value == 0.0));
         Assert.IsTrue(filter.ActiveCorrections.All(item => item.GainDb == 0.0));
     }
@@ -93,5 +121,40 @@ public class Test_BassRestore
         Assert.AreEqual(FilterTypes.BassRestore, clone.FilterType);
         Assert.AreEqual(1.0, clone.LowerCorrectionFrequencyHz);
         Assert.AreEqual(30.0, clone.UpperCorrectionFrequencyHz);
+    }
+
+    [TestMethod]
+    public void CuttingRequiresExplicitUserApproval()
+    {
+        var filter = new BassRestore
+        {
+            AllowCutting = false
+        };
+        filter.ApplySettings();
+
+        Assert.IsFalse(filter.AllowCutting);
+
+        var clone = (BassRestore)filter.DeepClone();
+        clone.AllowCutting = true;
+
+        Assert.IsTrue(clone.AllowCutting);
+    }
+
+    [TestMethod]
+    public void NearFullScalePeakLeavesNoBoostHeadroom()
+    {
+        var filter = new BassRestore
+        {
+            PollingIntervalSeconds = 0.1
+        };
+        filter.ResetSampleRate(48000);
+
+        var input = new double[32768];
+        for (int i = 0; i < input.Length; i++)
+            input[i] = 0.999 * Math.Sin(2.0 * Math.PI * 20.0 * i / 48000.0);
+
+        filter.Transform(input, new DSP_Stream());
+
+        Assert.IsTrue(filter.ActiveCorrections.All(item => item.GainDb <= 0.1));
     }
 }
