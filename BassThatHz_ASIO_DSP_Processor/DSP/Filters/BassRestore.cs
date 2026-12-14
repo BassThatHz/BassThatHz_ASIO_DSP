@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
+using System.Threading;
 #endregion
 
 /// <summary>Adaptive bass restoration filter.</summary>
@@ -63,6 +64,9 @@ public class BassRestore : IFilter
     private readonly double[] _captureDb = new double[BandCount];
 
     [IgnoreDataMember]
+    private readonly double[] _peakCaptureDb = new double[BandCount];
+
+    [IgnoreDataMember]
     private readonly double[] _rollingAverageDb = new double[BandCount];
 
     [IgnoreDataMember]
@@ -75,13 +79,16 @@ public class BassRestore : IFilter
     private readonly double[] _targetPeakDb = new double[BandCount];
 
     [IgnoreDataMember]
+    private readonly double[] _correctionCurveDb = new double[BandCount];
+
+    [IgnoreDataMember]
     private readonly double[] _frequencyBandsHz = CreateFrequencyBands();
 
     [IgnoreDataMember]
     private readonly List<HistoryCapture> _history = new();
 
     [IgnoreDataMember]
-    private readonly BiQuadFilter _lowShelf = new();
+    private BiQuadFilter _lowShelf = new();
 
     [IgnoreDataMember]
     private readonly BiQuadFilter[] _peq = new BiQuadFilter[4];
@@ -116,10 +123,15 @@ public class BassRestore : IFilter
     [IgnoreDataMember]
     private bool _correctionsInitialized;
 
+    [IgnoreDataMember]
+    private int _resetRequested;
+
     public BassRestore()
     {
         for (int i = 0; i < _peq.Length; i++)
             _peq[i] = new BiQuadFilter();
+        Array.Fill(_rollingPeakDb, -120.0);
+        Array.Fill(_peakCaptureDb, -120.0);
     }
 
     public HouseCurve SelectedHouseCurve { get; set; } = HouseCurve.Flat;
@@ -168,6 +180,12 @@ public class BassRestore : IFilter
     }
 
     [IgnoreDataMember]
+    public IReadOnlyList<double> CorrectionCurveDb => _correctionCurveDb;
+
+    [IgnoreDataMember]
+    public bool AnalysisResetPending => Volatile.Read(ref _resetRequested) != 0;
+
+    [IgnoreDataMember]
     public IReadOnlyList<CorrectionStatus> ActiveCorrections
     {
         get
@@ -187,6 +205,9 @@ public class BassRestore : IFilter
     {
         if (input.Length == 0)
             return input;
+
+        if (Interlocked.Exchange(ref _resetRequested, 0) != 0)
+            ResetAnalysisState();
 
         double blockPeak = 0.0;
         for (int i = 0; i < input.Length; i++)
@@ -226,15 +247,7 @@ public class BassRestore : IFilter
             throw new ArgumentOutOfRangeException(nameof(sampleRate));
 
         _sampleRate = sampleRate;
-        _captureCount = 0;
-        _captureWriteIndex = 0;
-        _lastCaptureUtc = DateTime.MinValue;
-        _timePeak = 0.0;
-        _peakAtLastCapture = 0.0;
-        Array.Clear(_rollingAverageDb);
-        Array.Clear(_rollingPeakDb);
-        _history.Clear();
-        InitializeCorrections();
+        ResetAnalysisState();
     }
 
     public void ApplySettings()
@@ -257,6 +270,11 @@ public class BassRestore : IFilter
         RecalculateCorrections();
     }
 
+    public void ResetAnalysis()
+    {
+        Interlocked.Exchange(ref _resetRequested, 1);
+    }
+
     public void CalculateCoeffs(double sampleRate)
     {
         ResetSampleRate((int)Math.Round(sampleRate));
@@ -273,11 +291,13 @@ public class BassRestore : IFilter
             lower + 0.1,
             _sampleRate * 0.49);
 
+        _lowShelf = new BiQuadFilter();
         _lowShelf.LowShelf(_sampleRate, lower, 1.0, 0.0);
         for (int i = 0; i < _peq.Length; i++)
         {
             double fraction = _peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length;
             double frequency = lower * Math.Pow(upper / lower, fraction);
+            _peq[i] = new BiQuadFilter();
             _peq[i].PeakingEQ(_sampleRate, frequency, 1.2, 0.0);
         }
 
@@ -300,6 +320,8 @@ public class BassRestore : IFilter
     {
         DateTime now = DateTime.UtcNow;
         Array.Clear(_captureDb);
+        Array.Fill(_peakCaptureDb, -120.0);
+        Array.Fill(_rollingPeakDb, -120.0);
 
         for (int i = 0; i < FftSize; i++)
         {
@@ -323,7 +345,7 @@ public class BassRestore : IFilter
             int binLow = Math.Max(1, (int)Math.Floor(lowerHz * FftSize / _sampleRate));
             int binHigh = Math.Min(FftSize / 2, (int)Math.Ceiling(upperHz * FftSize / _sampleRate));
 
-            double peak = 0.0;
+            double peak = -120.0;
             double power = 0.0;
             for (int bin = binLow; bin <= binHigh; bin++)
             {
@@ -340,8 +362,9 @@ public class BassRestore : IFilter
                 ? 10.0 * Math.Log10(power / Math.Max(1, binHigh - binLow + 1))
                 : -120.0;
             _captureDb[band] = combined;
-            if (peak == 0.0)
+            if (peak <= -120.0)
                 peak = combined;
+            _peakCaptureDb[band] = peak;
 
             if (peak > _rollingPeakDb[band])
                 _rollingPeakDb[band] = peak;
@@ -349,7 +372,7 @@ public class BassRestore : IFilter
 
         _history.Add(new HistoryCapture(
             ConvertDbToPower(_captureDb),
-            (double[])_captureDb.Clone()));
+            (double[])_peakCaptureDb.Clone()));
         PruneHistory();
         RecalculateRollingFromHistory();
 
@@ -365,6 +388,9 @@ public class BassRestore : IFilter
         {
             Array.Clear(_rollingAverageDb);
             Array.Clear(_rollingPeakDb);
+            Array.Fill(_rollingPeakDb, -120.0);
+            Array.Clear(_peakCaptureDb);
+            Array.Fill(_peakCaptureDb, -120.0);
             return;
         }
 
@@ -421,6 +447,45 @@ public class BassRestore : IFilter
             _correctionTargets[i + 1] = CalculateFilterTarget(
                 frequency, lower, upper, false, maxGain);
         }
+
+        for (int band = 0; band < BandCount; band++)
+        {
+            double frequency = _frequencyBandsHz[band];
+            double shelfOctaves = Math.Log2(Math.Max(0.001, frequency / lower));
+            double shelfContribution =
+                _correctionTargets[0] / (1.0 + Math.Pow(2.0, shelfOctaves * 2.0));
+            double correction = shelfContribution;
+
+            for (int i = 0; i < _peq.Length; i++)
+            {
+                double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
+                double center = lower * Math.Pow(upper / lower, fraction);
+                double octaves = Math.Log2(frequency / center);
+                correction += _correctionTargets[i + 1] *
+                    Math.Exp(-0.5 * Math.Pow(octaves * 1.8, 2.0));
+            }
+
+            _correctionCurveDb[band] = correction;
+        }
+    }
+
+    private void ResetAnalysisState()
+    {
+        Array.Clear(_captureBuffer);
+        Array.Clear(_fftBuffer);
+        Array.Clear(_captureDb);
+        Array.Fill(_peakCaptureDb, -120.0);
+        Array.Clear(_rollingAverageDb);
+        Array.Clear(_rollingPeakDb);
+        Array.Fill(_rollingPeakDb, -120.0);
+        Array.Clear(_correctionCurveDb);
+        _history.Clear();
+        _captureWriteIndex = 0;
+        _captureCount = 0;
+        _timePeak = 0.0;
+        _peakAtLastCapture = 0.0;
+        _lastCaptureUtc = DateTime.MinValue;
+        InitializeCorrections();
     }
 
     private double CalculateFilterTarget(

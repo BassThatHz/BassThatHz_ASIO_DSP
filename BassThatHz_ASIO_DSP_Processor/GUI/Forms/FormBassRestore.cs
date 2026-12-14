@@ -60,6 +60,8 @@ public partial class FormBassRestore : Form
     private System.Windows.Forms.Timer? _refreshTimer;
     private Label? _memoryLabel;
     private Label? _pollLabel;
+    private Button? _saveButton;
+    private Button? _resetButton;
     #endregion
 
     #region Constructor and Init
@@ -201,14 +203,14 @@ public partial class FormBassRestore : Form
 
         _memoryLabel = new Label
         {
-            Location = new System.Drawing.Point(270, 350),
-            Size = new System.Drawing.Size(170, 20),
+            Location = new System.Drawing.Point(265, 350),
+            Size = new System.Drawing.Size(110, 20),
             Text = "Memory:"
         };
         _memoryTrackBar = new TrackBar
         {
-            Location = new System.Drawing.Point(340, 344),
-            Size = new System.Drawing.Size(180, 35),
+            Location = new System.Drawing.Point(375, 344),
+            Size = new System.Drawing.Size(165, 35),
             Minimum = 1,
             Maximum = 480,
             TickFrequency = 30,
@@ -226,14 +228,14 @@ public partial class FormBassRestore : Form
 
         _pollLabel = new Label
         {
-            Location = new System.Drawing.Point(530, 350),
-            Size = new System.Drawing.Size(170, 20),
+            Location = new System.Drawing.Point(540, 350),
+            Size = new System.Drawing.Size(105, 20),
             Text = "Polling:"
         };
         _pollTrackBar = new TrackBar
         {
-            Location = new System.Drawing.Point(590, 344),
-            Size = new System.Drawing.Size(160, 35),
+            Location = new System.Drawing.Point(650, 344),
+            Size = new System.Drawing.Size(130, 35),
             Minimum = 1,
             Maximum = 100,
             TickFrequency = 10,
@@ -308,7 +310,7 @@ public partial class FormBassRestore : Form
         _activeFiltersList = new ListBox
         {
             Location = new System.Drawing.Point(10, 420),
-            Size = new System.Drawing.Size(880, 150),
+            Size = new System.Drawing.Size(1110, 165),
             Font = new System.Drawing.Font(
                 "Consolas",
                 9F,
@@ -330,6 +332,53 @@ public partial class FormBassRestore : Form
         Controls.Add(peakOffsetLabel);
         Controls.Add(_peakOffsetText);
         Controls.Add(_activeFiltersList);
+
+        SaveAndClose_BTN.Location = new System.Drawing.Point(780, 602);
+        SaveAndClose_BTN.Size = new System.Drawing.Size(145, 25);
+        SaveAndClose_BTN.Text = "Save and Close";
+        DiscardAndClose_BTN.Location = new System.Drawing.Point(1010, 602);
+        DiscardAndClose_BTN.Size = new System.Drawing.Size(115, 25);
+
+        _saveButton = new Button
+        {
+            Location = new System.Drawing.Point(700, 602),
+            Size = new System.Drawing.Size(70, 25),
+            Text = "Save",
+            UseVisualStyleBackColor = true
+        };
+        _saveButton.Click += (s, e) =>
+        {
+            try
+            {
+                ApplyBassRestoreSettings();
+                SavedChanges = true;
+            }
+            catch (Exception ex)
+            {
+                Error(ex);
+            }
+        };
+        _resetButton = new Button
+        {
+            Location = new System.Drawing.Point(610, 602),
+            Size = new System.Drawing.Size(80, 25),
+            Text = "Reset",
+            UseVisualStyleBackColor = true
+        };
+        _resetButton.Click += (s, e) =>
+        {
+            try
+            {
+                _bassRestore.ResetAnalysis();
+                ClearAnalysisDisplay();
+            }
+            catch (Exception ex)
+            {
+                Error(ex);
+            }
+        };
+        Controls.Add(_saveButton);
+        Controls.Add(_resetButton);
 
         _refreshTimer = new System.Windows.Forms.Timer
         {
@@ -395,15 +444,32 @@ public partial class FormBassRestore : Form
             "Target Peak",
             "Target Average",
             "Rolling Peak",
-            "Rolling Average"
+            "Rolling Average",
+            "Correction EQ"
         };
         System.Drawing.Color[] colors =
         {
             System.Drawing.Color.Red,
             System.Drawing.Color.Orange,
             System.Drawing.Color.Blue,
-            System.Drawing.Color.Green
+            System.Drawing.Color.Green,
+            System.Drawing.Color.Purple
         };
+
+        if (GPEQ_Chart.Legends.FindByName("BassRestoreLegend") == null)
+        {
+            GPEQ_Chart.Legends.Add(new Legend("BassRestoreLegend")
+            {
+                Docking = Docking.Top,
+                Alignment = System.Drawing.StringAlignment.Center,
+                IsDockedInsideChartArea = false
+            });
+        }
+
+        if (GPEQ_Chart.Series.FindByName("Series1") is Series originalSeries1)
+            originalSeries1.IsVisibleInLegend = false;
+        if (GPEQ_Chart.Series.FindByName("Series2") is Series originalSeries2)
+            originalSeries2.IsVisibleInLegend = false;
 
         for (int i = 0; i < names.Length; i++)
         {
@@ -414,12 +480,15 @@ public partial class FormBassRestore : Form
             series.BorderWidth = i < 2 ? 2 : 3;
             series.Color = colors[i];
             series.IsVisibleInLegend = true;
+            series.Legend = "BassRestoreLegend";
         }
     }
 
     private void RefreshBassRestoreChart()
     {
         if (_bassRestore == null)
+            return;
+        if (_bassRestore.AnalysisResetPending)
             return;
 
         EnsureBassRestoreSeries();
@@ -428,12 +497,14 @@ public partial class FormBassRestore : Form
         var targetPeak = _bassRestore.TargetPeakResponseDb;
         var rollingAverage = _bassRestore.RollingAverageResponseDb;
         var rollingPeak = _bassRestore.RollingPeakResponseDb;
+        var correctionCurve = _bassRestore.CorrectionCurveDb;
 
         GPEQ_Chart.SuspendLayout();
         BindBassRestoreSeries("Target Peak", frequencies, targetPeak);
         BindBassRestoreSeries("Target Average", frequencies, targetAverage);
         BindBassRestoreSeries("Rolling Peak", frequencies, rollingPeak);
         BindBassRestoreSeries("Rolling Average", frequencies, rollingAverage);
+        BindBassRestoreSeries("Correction EQ", frequencies, correctionCurve);
 
         if (_chartArea0 != null)
         {
@@ -444,6 +515,7 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisY.Maximum = 30;
             _chartArea0.AxisY.Interval = 12;
         }
+
         GPEQ_Chart.ResumeLayout();
 
         if (_activeFiltersList != null)
@@ -461,6 +533,22 @@ public partial class FormBassRestore : Form
             }
             _activeFiltersList.EndUpdate();
         }
+    }
+
+    private void ClearAnalysisDisplay()
+    {
+        foreach (string seriesName in new[]
+        {
+            "Rolling Peak",
+            "Rolling Average",
+            "Correction EQ"
+        })
+        {
+            var series = GPEQ_Chart.Series.FindByName(seriesName);
+            series?.Points.Clear();
+        }
+
+        _activeFiltersList?.Items.Clear();
     }
 
     private void BindBassRestoreSeries(

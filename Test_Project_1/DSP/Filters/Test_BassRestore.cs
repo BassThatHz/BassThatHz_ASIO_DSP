@@ -1,6 +1,7 @@
 namespace Test_Project_1;
 
 using BassThatHz_ASIO_DSP_Processor;
+using System.Linq;
 
 [TestClass]
 public class Test_BassRestore
@@ -52,6 +53,24 @@ public class Test_BassRestore
         Assert.AreSame(input, result);
         Assert.IsTrue(filter.AnalysisProgress <= 1.0);
         Assert.AreEqual(5, filter.ActiveCorrections.Count);
+    }
+
+    [TestMethod]
+    public void ResetAnalysis_ClearsRollingDataOnNextTransform()
+    {
+        var filter = new BassRestore();
+        filter.ResetSampleRate(48000);
+
+        filter.ResetAnalysis();
+        Assert.IsTrue(filter.AnalysisResetPending);
+
+        filter.Transform(new double[1], new DSP_Stream());
+
+        Assert.IsFalse(filter.AnalysisResetPending);
+        Assert.IsTrue(filter.RollingPeakResponseDb.All(value => value == -120.0));
+        Assert.IsTrue(filter.RollingAverageResponseDb.All(value => value == 0.0));
+        Assert.IsTrue(filter.CorrectionCurveDb.All(value => value == 0.0));
+        Assert.IsTrue(filter.ActiveCorrections.All(item => item.GainDb == 0.0));
     }
 
     [TestMethod]
