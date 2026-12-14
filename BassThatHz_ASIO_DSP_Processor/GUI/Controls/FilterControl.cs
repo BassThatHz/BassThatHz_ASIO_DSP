@@ -256,6 +256,9 @@ public partial class FilterControl : UserControl
             case FilterTypes.GPEQ:
                 tempControl = new GPEQControl();
                 break;
+            case FilterTypes.BassRestore:
+                tempControl = new BassRestoreControl();
+                break;
             default:
                 this.panel1.ResumeLayout(false);
                 throw new InvalidOperationException("FilterType not defined");

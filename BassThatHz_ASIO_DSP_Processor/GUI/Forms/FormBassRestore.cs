@@ -48,6 +48,18 @@ public partial class FormBassRestore : Form
     private ChartArea? _chartArea0;
     private Series? _seriesMag;
     private Series? _seriesDummy;
+    private BassRestore? _bassRestore;
+    private ComboBox? _houseCurveCombo;
+    private TrackBar? _memoryTrackBar;
+    private TrackBar? _pollTrackBar;
+    private TextBox? _lowerFrequencyText;
+    private TextBox? _upperFrequencyText;
+    private TextBox? _averageOffsetText;
+    private TextBox? _peakOffsetText;
+    private ListBox? _activeFiltersList;
+    private System.Windows.Forms.Timer? _refreshTimer;
+    private Label? _memoryLabel;
+    private Label? _pollLabel;
     #endregion
 
     #region Constructor and Init
@@ -61,6 +73,22 @@ public partial class FormBassRestore : Form
     #region Public
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool SavedChanges { get; protected set; } = false;
+
+    public void SetBassRestore(BassRestore filter)
+    {
+        _bassRestore = filter ?? throw new ArgumentNullException(nameof(filter));
+        InitializeBassRestoreControls();
+        RefreshBassRestoreChart();
+        FormClosed += (s, e) =>
+        {
+            if (_refreshTimer != null)
+            {
+                _refreshTimer.Stop();
+                _refreshTimer.Dispose();
+                _refreshTimer = null;
+            }
+        };
+    }
     #endregion
 
     #region Event Handlers
@@ -78,6 +106,7 @@ public partial class FormBassRestore : Form
             if (result == DialogResult.Yes)
             {
                 //Save Changes
+                ApplyBassRestoreSettings();
                 this.SavedChanges = true;
                 this.ParentFilters?.Clear();
                 this.ParentFilters?.AddRange(this.Filters);
@@ -140,6 +169,309 @@ public partial class FormBassRestore : Form
         {
             _seriesDummy = this.GPEQ_Chart.Series["Dummy"];
         }
+
+        EnsureBassRestoreSeries();
+    }
+
+    private void InitializeBassRestoreControls()
+    {
+        if (_bassRestore == null || _houseCurveCombo != null)
+        {
+            RefreshBassRestoreChart();
+            return;
+        }
+
+        var houseLabel = new Label
+        {
+            Location = new System.Drawing.Point(10, 350),
+            Size = new System.Drawing.Size(90, 20),
+            Text = "House curve:"
+        };
+        _houseCurveCombo = new ComboBox
+        {
+            Location = new System.Drawing.Point(100, 347),
+            Size = new System.Drawing.Size(150, 23),
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        _houseCurveCombo.Items.AddRange(Enum.GetNames(typeof(BassRestore.HouseCurve)));
+        _houseCurveCombo.SelectedIndex =
+            (int)_bassRestore.SelectedHouseCurve;
+        _houseCurveCombo.SelectedIndexChanged += (s, e) =>
+            RefreshBassRestoreChart();
+
+        _memoryLabel = new Label
+        {
+            Location = new System.Drawing.Point(270, 350),
+            Size = new System.Drawing.Size(170, 20),
+            Text = "Memory:"
+        };
+        _memoryTrackBar = new TrackBar
+        {
+            Location = new System.Drawing.Point(340, 344),
+            Size = new System.Drawing.Size(180, 35),
+            Minimum = 1,
+            Maximum = 480,
+            TickFrequency = 30,
+            Value = (int)Math.Clamp(
+                _bassRestore.AnalysisMemorySeconds / 60.0, 1, 480)
+        };
+        _memoryTrackBar.ValueChanged += (s, e) =>
+        {
+            if (_memoryLabel != null)
+                _memoryLabel.Text =
+                    $"Memory: {_memoryTrackBar.Value} min";
+        };
+        _memoryLabel.Text =
+            $"Memory: {_memoryTrackBar.Value} min";
+
+        _pollLabel = new Label
+        {
+            Location = new System.Drawing.Point(530, 350),
+            Size = new System.Drawing.Size(170, 20),
+            Text = "Polling:"
+        };
+        _pollTrackBar = new TrackBar
+        {
+            Location = new System.Drawing.Point(590, 344),
+            Size = new System.Drawing.Size(160, 35),
+            Minimum = 1,
+            Maximum = 100,
+            TickFrequency = 10,
+            Value = (int)Math.Clamp(
+                _bassRestore.PollingIntervalSeconds * 10.0, 1, 100)
+        };
+        _pollTrackBar.ValueChanged += (s, e) =>
+        {
+            if (_pollLabel != null)
+                _pollLabel.Text =
+                    $"Polling: {_pollTrackBar.Value / 10.0:0.0} s";
+        };
+        _pollLabel.Text =
+            $"Polling: {_pollTrackBar.Value / 10.0:0.0} s";
+
+        var lowerLabel = new Label
+        {
+            Location = new System.Drawing.Point(10, 390),
+            Size = new System.Drawing.Size(160, 20),
+            Text = "Lower correction Hz:"
+        };
+        _lowerFrequencyText = new TextBox
+        {
+            Location = new System.Drawing.Point(170, 387),
+            Size = new System.Drawing.Size(80, 23),
+            Text = _bassRestore.LowerCorrectionFrequencyHz.ToString(
+                System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+        var upperLabel = new Label
+        {
+            Location = new System.Drawing.Point(260, 390),
+            Size = new System.Drawing.Size(160, 20),
+            Text = "Upper correction Hz:"
+        };
+        _upperFrequencyText = new TextBox
+        {
+            Location = new System.Drawing.Point(420, 387),
+            Size = new System.Drawing.Size(80, 23),
+            Text = _bassRestore.UpperCorrectionFrequencyHz.ToString(
+                System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+        var averageOffsetLabel = new Label
+        {
+            Location = new System.Drawing.Point(520, 390),
+            Size = new System.Drawing.Size(120, 20),
+            Text = "Average offset dB:"
+        };
+        _averageOffsetText = new TextBox
+        {
+            Location = new System.Drawing.Point(640, 387),
+            Size = new System.Drawing.Size(70, 23),
+            Text = _bassRestore.TargetAverageOffsetDb.ToString(
+                System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+        var peakOffsetLabel = new Label
+        {
+            Location = new System.Drawing.Point(720, 390),
+            Size = new System.Drawing.Size(100, 20),
+            Text = "Peak offset dB:"
+        };
+        _peakOffsetText = new TextBox
+        {
+            Location = new System.Drawing.Point(820, 387),
+            Size = new System.Drawing.Size(70, 23),
+            Text = _bassRestore.TargetPeakOffsetDb.ToString(
+                System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+        _activeFiltersList = new ListBox
+        {
+            Location = new System.Drawing.Point(10, 420),
+            Size = new System.Drawing.Size(880, 150),
+            Font = new System.Drawing.Font(
+                "Consolas",
+                9F,
+                System.Drawing.FontStyle.Regular)
+        };
+
+        Controls.Add(houseLabel);
+        Controls.Add(_houseCurveCombo);
+        Controls.Add(_memoryLabel);
+        Controls.Add(_memoryTrackBar);
+        Controls.Add(_pollLabel);
+        Controls.Add(_pollTrackBar);
+        Controls.Add(lowerLabel);
+        Controls.Add(_lowerFrequencyText);
+        Controls.Add(upperLabel);
+        Controls.Add(_upperFrequencyText);
+        Controls.Add(averageOffsetLabel);
+        Controls.Add(_averageOffsetText);
+        Controls.Add(peakOffsetLabel);
+        Controls.Add(_peakOffsetText);
+        Controls.Add(_activeFiltersList);
+
+        _refreshTimer = new System.Windows.Forms.Timer
+        {
+            Interval = 500
+        };
+        _refreshTimer.Tick += (s, e) => RefreshBassRestoreChart();
+        _refreshTimer.Start();
+    }
+
+    private void ApplyBassRestoreSettings()
+    {
+        if (_bassRestore == null)
+            return;
+
+        if (_houseCurveCombo != null &&
+            Enum.TryParse<BassRestore.HouseCurve>(
+                _houseCurveCombo.SelectedItem?.ToString(),
+                out var houseCurve))
+            _bassRestore.SelectedHouseCurve = houseCurve;
+        if (_memoryTrackBar != null)
+            _bassRestore.AnalysisMemorySeconds =
+                _memoryTrackBar.Value * 60.0;
+        if (_pollTrackBar != null)
+            _bassRestore.PollingIntervalSeconds =
+                _pollTrackBar.Value / 10.0;
+        if (_lowerFrequencyText != null &&
+            double.TryParse(
+                _lowerFrequencyText.Text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out double lower))
+            _bassRestore.LowerCorrectionFrequencyHz = lower;
+        if (_upperFrequencyText != null &&
+            double.TryParse(
+                _upperFrequencyText.Text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out double upper))
+            _bassRestore.UpperCorrectionFrequencyHz = upper;
+        if (_averageOffsetText != null &&
+            double.TryParse(
+                _averageOffsetText.Text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out double averageOffset))
+            _bassRestore.TargetAverageOffsetDb = averageOffset;
+        if (_peakOffsetText != null &&
+            double.TryParse(
+                _peakOffsetText.Text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out double peakOffset))
+            _bassRestore.TargetPeakOffsetDb = peakOffset;
+
+        _bassRestore.ApplySettings();
+        RefreshBassRestoreChart();
+    }
+
+    private void EnsureBassRestoreSeries()
+    {
+        string[] names =
+        {
+            "Target Peak",
+            "Target Average",
+            "Rolling Peak",
+            "Rolling Average"
+        };
+        System.Drawing.Color[] colors =
+        {
+            System.Drawing.Color.Red,
+            System.Drawing.Color.Orange,
+            System.Drawing.Color.Blue,
+            System.Drawing.Color.Green
+        };
+
+        for (int i = 0; i < names.Length; i++)
+        {
+            var series = GPEQ_Chart.Series.FindByName(names[i])
+                ?? GPEQ_Chart.Series.Add(names[i]);
+            series.ChartType = SeriesChartType.Line;
+            series.ChartArea = "ChartArea1";
+            series.BorderWidth = i < 2 ? 2 : 3;
+            series.Color = colors[i];
+            series.IsVisibleInLegend = true;
+        }
+    }
+
+    private void RefreshBassRestoreChart()
+    {
+        if (_bassRestore == null)
+            return;
+
+        EnsureBassRestoreSeries();
+        var frequencies = _bassRestore.FrequencyBandsHz;
+        var targetAverage = _bassRestore.TargetAverageResponseDb;
+        var targetPeak = _bassRestore.TargetPeakResponseDb;
+        var rollingAverage = _bassRestore.RollingAverageResponseDb;
+        var rollingPeak = _bassRestore.RollingPeakResponseDb;
+
+        GPEQ_Chart.SuspendLayout();
+        BindBassRestoreSeries("Target Peak", frequencies, targetPeak);
+        BindBassRestoreSeries("Target Average", frequencies, targetAverage);
+        BindBassRestoreSeries("Rolling Peak", frequencies, rollingPeak);
+        BindBassRestoreSeries("Rolling Average", frequencies, rollingAverage);
+
+        if (_chartArea0 != null)
+        {
+            _chartArea0.AxisX.Minimum = 1;
+            _chartArea0.AxisX.Maximum = 20000;
+            _chartArea0.AxisX.IsLogarithmic = true;
+            _chartArea0.AxisY.Minimum = -120;
+            _chartArea0.AxisY.Maximum = 30;
+            _chartArea0.AxisY.Interval = 12;
+        }
+        GPEQ_Chart.ResumeLayout();
+
+        if (_activeFiltersList != null)
+        {
+            _activeFiltersList.BeginUpdate();
+            _activeFiltersList.Items.Clear();
+            foreach (var correction in _bassRestore.ActiveCorrections)
+            {
+                _activeFiltersList.Items.Add(
+                    $"{correction.Type} | " +
+                    $"{correction.FrequencyHz:0.0} Hz | " +
+                    $"{correction.GainDb:+0.0;-0.0;0.0} dB | " +
+                    $"Q {correction.Q:0.00} | " +
+                    $"Max {correction.MaximumGainDb:0.0} dB");
+            }
+            _activeFiltersList.EndUpdate();
+        }
+    }
+
+    private void BindBassRestoreSeries(
+        string name,
+        IReadOnlyList<double> frequencies,
+        IReadOnlyList<double> values)
+    {
+        var series = GPEQ_Chart.Series[name];
+        series.Points.Clear();
+        for (int i = 0; i < frequencies.Count; i++)
+            series.Points.AddXY(frequencies[i], values[i]);
     }
 
     protected void DisplayMagnitudeResponse()

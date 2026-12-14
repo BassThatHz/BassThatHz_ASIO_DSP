@@ -1,397 +1,618 @@
-
 #nullable enable
 
 namespace BassThatHz_ASIO_DSP_Processor;
 
 #region Usings
 using NAudio.Dsp;
-using NAudio.Utils;
 using System;
-using System.Buffers;
+using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 #endregion
 
-/// <summary>
-/// BassThatHz ASIO DSP Processor Engine
-/// Copyright (c) 2026 BassThatHz
-///
-/// Permission is hereby granted to use this software
-/// and its associated documentation files (the "Software"),
-/// for educational purposess, scientific purposess or private purposess
-/// or as part of an open-source community project,
-/// and (NOT for commerical use or resale in substaintial part or whole without prior authorization)
-/// and all copies of the Software subject to the following conditions:
-///
-/// The copyright notice and this permission notice shall be included in all
-/// copies or substantial portions of the Software.
-///
-/// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-/// IMPLIED, INCLUDING BUT NOT LIMITED TO FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-/// IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-/// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-/// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-/// SOFTWARE. ENFORCEABLE PORTIONS SHALL REMAIN IF NOT FOUND CONTRARY UNDER LAW.
-/// </summary>
+/// <summary>Adaptive bass restoration filter.</summary>
 [Serializable]
 public class BassRestore : IFilter
 {
-    public enum ThresholdType
+    public enum HouseCurve
     {
-        Peak,
-        RMS
+        Flat,
+        PinkNoiseSloped,
+        BassBoost6dB,
+        BassBoost12dB,
+        BassBoost18dB,
+        BassBoost24dB
     }
 
-    public enum DEQType
+    [Serializable]
+    private sealed class HistoryCapture
     {
-        CutAbove,
-        CutBelow,
-        BoostAbove,
-        BoostBelow
+        public long TimestampTicks;
+        public readonly double[] AveragePower;
+        public readonly double[] PeakDb;
+
+        public HistoryCapture(double[] averagePower, double[] peakDb)
+        {
+            TimestampTicks = DateTime.UtcNow.Ticks;
+            AveragePower = (double[])averagePower.Clone();
+            PeakDb = (double[])peakDb.Clone();
+        }
     }
 
-    public enum BiquadType
-    {
-        PEQ,
-        High_Shelf,
-        Low_Shelf
-    }
+    [Serializable]
+    public readonly record struct CorrectionStatus(
+        string Type,
+        double FrequencyHz,
+        double GainDb,
+        double Q,
+        double MaximumGainDb);
 
-    #region Variables
+    private const int FftSize = 32768;
+    private const int BandCount = 64;
+    private const double MinimumMemorySeconds = 60.0;
+    private const double MaximumMemorySeconds = 8.0 * 60.0 * 60.0;
 
     [IgnoreDataMember]
-    protected double SampleRate = 1;
+    private readonly double[] _captureBuffer = new double[FftSize];
 
+    [IgnoreDataMember]
+    private readonly Complex[] _fftBuffer = new Complex[FftSize];
 
-    #endregion
+    [IgnoreDataMember]
+    private readonly double[] _captureDb = new double[BandCount];
 
-    #region Public Properties
+    [IgnoreDataMember]
+    private readonly double[] _rollingAverageDb = new double[BandCount];
 
-    #endregion
+    [IgnoreDataMember]
+    private readonly double[] _rollingPeakDb = new double[BandCount];
 
-    #region Public Functions
+    [IgnoreDataMember]
+    private readonly double[] _targetAverageDb = new double[BandCount];
 
-    [MethodImpl(MethodImplOptions.AggressiveOptimization |
-                MethodImplOptions.AggressiveInlining)]
+    [IgnoreDataMember]
+    private readonly double[] _targetPeakDb = new double[BandCount];
+
+    [IgnoreDataMember]
+    private readonly double[] _frequencyBandsHz = CreateFrequencyBands();
+
+    [IgnoreDataMember]
+    private readonly List<HistoryCapture> _history = new();
+
+    [IgnoreDataMember]
+    private readonly BiQuadFilter _lowShelf = new();
+
+    [IgnoreDataMember]
+    private readonly BiQuadFilter[] _peq = new BiQuadFilter[4];
+
+    [IgnoreDataMember]
+    private readonly CorrectionStatus[] _correctionStatus = new CorrectionStatus[5];
+
+    [IgnoreDataMember]
+    private double[] _correctionTargets = new double[5];
+
+    [IgnoreDataMember]
+    private double[] _appliedCorrections = new double[5];
+
+    [IgnoreDataMember]
+    private int _captureWriteIndex;
+
+    [IgnoreDataMember]
+    private int _captureCount;
+
+    [IgnoreDataMember]
+    private int _sampleRate = 48000;
+
+    [IgnoreDataMember]
+    private double _timePeak;
+
+    [IgnoreDataMember]
+    private double _peakAtLastCapture;
+
+    [IgnoreDataMember]
+    private DateTime _lastCaptureUtc = DateTime.MinValue;
+
+    [IgnoreDataMember]
+    private bool _correctionsInitialized;
+
+    public BassRestore()
+    {
+        for (int i = 0; i < _peq.Length; i++)
+            _peq[i] = new BiQuadFilter();
+    }
+
+    public HouseCurve SelectedHouseCurve { get; set; } = HouseCurve.Flat;
+
+    public double AnalysisMemorySeconds { get; set; } = 60.0;
+
+    public double PollingIntervalSeconds { get; set; } = 1.0;
+
+    public double LowerCorrectionFrequencyHz { get; set; } = 1.0;
+
+    public double UpperCorrectionFrequencyHz { get; set; } = 30.0;
+
+    public double MaximumCorrectionDb { get; set; } = 18.0;
+
+    public double TargetAverageOffsetDb { get; set; } = 0.0;
+
+    public double TargetPeakOffsetDb { get; set; } = 0.0;
+
+    [IgnoreDataMember]
+    public IReadOnlyList<double> FrequencyBandsHz => _frequencyBandsHz;
+
+    [IgnoreDataMember]
+    public IReadOnlyList<double> RollingAverageResponseDb => _rollingAverageDb;
+
+    [IgnoreDataMember]
+    public IReadOnlyList<double> RollingPeakResponseDb => _rollingPeakDb;
+
+    [IgnoreDataMember]
+    public IReadOnlyList<double> TargetAverageResponseDb
+    {
+        get
+        {
+            BuildTargetCurves();
+            return _targetAverageDb;
+        }
+    }
+
+    [IgnoreDataMember]
+    public IReadOnlyList<double> TargetPeakResponseDb
+    {
+        get
+        {
+            BuildTargetCurves();
+            return _targetPeakDb;
+        }
+    }
+
+    [IgnoreDataMember]
+    public IReadOnlyList<CorrectionStatus> ActiveCorrections
+    {
+        get
+        {
+            var result = new CorrectionStatus[_correctionStatus.Length];
+            Array.Copy(_correctionStatus, result, result.Length);
+            return result;
+        }
+    }
+
+    [IgnoreDataMember]
+    public double AnalysisProgress =>
+        _captureCount == 0 ? 0.0 : Math.Min(1.0, (double)_captureCount / FftSize);
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public double[] Transform(double[] input, DSP_Stream currentStream)
     {
+        if (input.Length == 0)
+            return input;
+
+        double blockPeak = 0.0;
+        for (int i = 0; i < input.Length; i++)
+        {
+            double sample = input[i];
+            if (!double.IsFinite(sample))
+                continue;
+
+            double magnitude = Math.Abs(sample);
+            if (magnitude > blockPeak)
+                blockPeak = magnitude;
+            if (magnitude > _timePeak)
+                _timePeak = magnitude;
+
+            _captureBuffer[_captureWriteIndex++] = sample;
+            if (_captureWriteIndex >= FftSize)
+                _captureWriteIndex = 0;
+            if (_captureCount < FftSize)
+                _captureCount++;
+        }
+
+        bool pollingDue = _lastCaptureUtc == DateTime.MinValue ||
+            (DateTime.UtcNow - _lastCaptureUtc).TotalSeconds >=
+            Math.Clamp(PollingIntervalSeconds, 0.1, 10.0);
+        bool higherPeakDetected = _timePeak > _peakAtLastCapture;
+
+        if (_captureCount == FftSize && (higherPeakDetected || pollingDue))
+            CaptureAndUpdate();
+
+        ApplyDynamicCorrections(input, blockPeak, currentStream);
         return input;
     }
 
     public void ResetSampleRate(int sampleRate)
     {
-        //if (sampleRate <= 0)
-        //    throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        if (sampleRate <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sampleRate));
 
-        //this.SampleRate = sampleRate;
-
-        //this.BiQuad.ChangeSampleRate(sampleRate);
-
-        //this.CalculateCoeffs(sampleRate);
+        _sampleRate = sampleRate;
+        _captureCount = 0;
+        _captureWriteIndex = 0;
+        _lastCaptureUtc = DateTime.MinValue;
+        _timePeak = 0.0;
+        _peakAtLastCapture = 0.0;
+        Array.Clear(_rollingAverageDb);
+        Array.Clear(_rollingPeakDb);
+        _history.Clear();
+        InitializeCorrections();
     }
 
     public void ApplySettings()
     {
-        // Normalize the configured gain sign to match the selected mode.
-        //switch (this.DEQ_Type)
-        //{
-        //    case DEQType.CutAbove:
-        //    case DEQType.CutBelow:
-        //        this.TargetGain_dB = -Math.Abs(this.TargetGain_dB);
-        //        break;
+        AnalysisMemorySeconds = Math.Clamp(
+            AnalysisMemorySeconds,
+            MinimumMemorySeconds,
+            MaximumMemorySeconds);
+        PollingIntervalSeconds = Math.Clamp(PollingIntervalSeconds, 0.1, 10.0);
 
-        //    case DEQType.BoostAbove:
-        //    case DEQType.BoostBelow:
-        //        this.TargetGain_dB = Math.Abs(this.TargetGain_dB);
-        //        break;
+        LowerCorrectionFrequencyHz = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, 1000.0);
+        UpperCorrectionFrequencyHz = Math.Clamp(
+            UpperCorrectionFrequencyHz,
+            LowerCorrectionFrequencyHz + 0.1,
+            Math.Max(LowerCorrectionFrequencyHz + 0.1, _sampleRate * 0.49));
+        MaximumCorrectionDb = Math.Clamp(MaximumCorrectionDb, 0.0, 24.0);
 
-        //    default:
-        //        throw new NotSupportedException();
-        //}
-
-        //switch (this.Biquad_Type)
-        //{
-        //    case BiquadType.PEQ:
-        //        this.BiQuad.PeakingEQ(
-        //            this.SampleRate,
-        //            this.TargetFrequency,
-        //            this.TargetQ,
-        //            this.TargetGain_dB);
-        //        break;
-
-        //    case BiquadType.High_Shelf:
-        //        this.BiQuad.HighShelf(
-        //            this.SampleRate,
-        //            this.TargetFrequency,
-        //            this.TargetSlope,
-        //            this.TargetGain_dB);
-        //        break;
-
-        //    case BiquadType.Low_Shelf:
-        //        this.BiQuad.LowShelf(
-        //            this.SampleRate,
-        //            this.TargetFrequency,
-        //            this.TargetSlope,
-        //            this.TargetGain_dB);
-        //        break;
-
-        //    default:
-        //        throw new NotSupportedException();
-        //}
-
-        //this.InputBandPassFilteringBiQuad.BandPassFilterConstantPeakGain(
-        //    this.SampleRate,
-        //    this.TargetFrequency,
-        //    this.TargetQ);
-
-        //this.InputHighPassFilteringBiQuad.HighPassFilter(
-        //    this.SampleRate,
-        //    this.TargetFrequency,
-        //    this.TargetQ);
-
-        //this.InputLowPassFilteringBiQuad.LowPassFilter(
-        //    this.SampleRate,
-        //    this.TargetFrequency,
-        //    this.TargetQ);
-
-        //this.CalculateCoeffs(this.SampleRate);
+        BuildTargetCurves();
+        PruneHistory();
+        RecalculateCorrections();
     }
 
     public void CalculateCoeffs(double sampleRate)
     {
-        //if (!double.IsFinite(sampleRate) || sampleRate <= 0.0)
-        //    throw new ArgumentOutOfRangeException(nameof(sampleRate));
-
-        //double attackMs = Math.Max(0.0, this.AttackTime_ms);
-        //double releaseMs = Math.Max(0.0, this.ReleaseTime_ms);
-
-        //AttackCoeff = attackMs <= 0.0
-        //    ? 0.0
-        //    : Math.Exp(-1.0 / (0.001 * attackMs * sampleRate));
-
-        //ReleaseCoeff = releaseMs <= 0.0
-        //    ? 0.0
-        //    : Math.Exp(-1.0 / (0.001 * releaseMs * sampleRate));
+        ResetSampleRate((int)Math.Round(sampleRate));
     }
 
-    #endregion
+    private void InitializeCorrections()
+    {
+        if (_sampleRate <= 0)
+            _sampleRate = 48000;
 
-    #region Protected Functions - Dynamic EQ modes
+        double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
+        double upper = Math.Clamp(
+            UpperCorrectionFrequencyHz,
+            lower + 0.1,
+            _sampleRate * 0.49);
 
-    /// <summary>
-    /// Calculates the desired dynamic gain from the measured level,
-    /// smooths the gain using attack/release coefficients, updates
-    /// GainApplied, and applies the resulting EQ filter.
-    ///
-    /// direction:
-    ///   +1 = activate above the threshold
-    ///   -1 = activate below the threshold
-    ///
-    /// gainSign:
-    ///   +1 = boost
-    ///   -1 = cut
-    /// </summary>
-    //private void ApplyDynamicMode(
-    //    Span<double> input,
-    //    double amplitudeAtFrequency_Linear,
-    //    DSP_Stream currentStream,
-    //    int direction,
-    //    int gainSign)
-    //{
-    //    double amplitude = double.IsFinite(amplitudeAtFrequency_Linear)
-    //        ? Math.Max(0.0, amplitudeAtFrequency_Linear)
-    //        : 0.0;
+        _lowShelf.LowShelf(_sampleRate, lower, 1.0, 0.0);
+        for (int i = 0; i < _peq.Length; i++)
+        {
+            double fraction = _peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length;
+            double frequency = lower * Math.Pow(upper / lower, fraction);
+            _peq[i].PeakingEQ(_sampleRate, frequency, 1.2, 0.0);
+        }
 
-    //    double levelDb = amplitude > 0.0
-    //        ? Decibels.LinearToDecibels(amplitude)
-    //        : double.NegativeInfinity;
+        Array.Clear(_correctionTargets);
+        Array.Clear(_appliedCorrections);
+        Array.Clear(_correctionStatus);
+        _correctionStatus[0] = new CorrectionStatus(
+            "DEQ LS", lower, 0.0, 1.0, MaximumCorrectionDb);
+        for (int i = 0; i < _peq.Length; i++)
+        {
+            double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
+            double frequency = lower * Math.Pow(upper / lower, fraction);
+            _correctionStatus[i + 1] = new CorrectionStatus(
+                "DEQ PEQ", frequency, 0.0, 1.2, MaximumCorrectionDb);
+        }
+        _correctionsInitialized = true;
+    }
 
-    //    double thresholdDb = double.IsFinite(Threshold_dB)
-    //        ? Threshold_dB
-    //        : -40.0;
+    private void CaptureAndUpdate()
+    {
+        DateTime now = DateTime.UtcNow;
+        Array.Clear(_captureDb);
 
-    //    double maxGainDb = double.IsFinite(TargetGain_dB)
-    //        ? Math.Abs(TargetGain_dB)
-    //        : 0.0;
+        for (int i = 0; i < FftSize; i++)
+        {
+            int sourceIndex = (_captureWriteIndex + i) % FftSize;
+            double hann = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * i / (FftSize - 1));
+            _fftBuffer[i] = new Complex(_captureBuffer[sourceIndex] * hann, 0.0);
+        }
 
-    //    double ratio = double.IsFinite(Ratio)
-    //        ? Math.Max(1.0, Ratio)
-    //        : 1.0;
+        PerformFft(_fftBuffer);
 
-    //    // Positive distance means the detector is on the active side.
-    //    // direction = +1: activate above threshold.
-    //    // direction = -1: activate below threshold.
-    //    double distanceDb = direction * (levelDb - thresholdDb);
+        for (int band = 0; band < BandCount; band++)
+        {
+            double lowerHz = _frequencyBandsHz[band] /
+                (band == 0 ? 1.0 : Math.Sqrt(_frequencyBandsHz[band] /
+                    _frequencyBandsHz[Math.Max(0, band - 1)]));
+            double upperHz = band + 1 < BandCount
+                ? _frequencyBandsHz[band] *
+                  Math.Sqrt(_frequencyBandsHz[band + 1] / _frequencyBandsHz[band])
+                : _sampleRate * 0.5;
 
-    //    double kneeDb = UseSoftKnee && double.IsFinite(KneeWidth_dB)
-    //        ? Math.Max(0.0, KneeWidth_dB)
-    //        : 0.0;
+            int binLow = Math.Max(1, (int)Math.Floor(lowerHz * FftSize / _sampleRate));
+            int binHigh = Math.Min(FftSize / 2, (int)Math.Ceiling(upperHz * FftSize / _sampleRate));
 
-    //    double activation;
+            double peak = 0.0;
+            double power = 0.0;
+            for (int bin = binLow; bin <= binHigh; bin++)
+            {
+                double magnitude = _fftBuffer[bin].Magnitude;
+                double magnitudeDb = magnitude > 1e-12
+                    ? 20.0 * Math.Log10(magnitude)
+                    : -120.0;
+                if (magnitudeDb > peak)
+                    peak = magnitudeDb;
+                power += magnitude * magnitude;
+            }
 
-    //    if (kneeDb > 0.0)
-    //    {
-    //        double halfKnee = kneeDb * 0.5;
-    //        double kneeStart = -halfKnee;
-    //        double kneeEnd = halfKnee;
+            double combined = power > 0.0
+                ? 10.0 * Math.Log10(power / Math.Max(1, binHigh - binLow + 1))
+                : -120.0;
+            _captureDb[band] = combined;
+            if (peak == 0.0)
+                peak = combined;
 
-    //        if (distanceDb <= kneeStart)
-    //        {
-    //            activation = 0.0;
-    //        }
-    //        else if (distanceDb >= kneeEnd)
-    //        {
-    //            activation = 1.0;
-    //        }
-    //        else
-    //        {
-    //            double t = (distanceDb - kneeStart) / kneeDb;
+            if (peak > _rollingPeakDb[band])
+                _rollingPeakDb[band] = peak;
+        }
 
-    //            // Smooth transition through the knee.
-    //            activation = t * t * (3.0 - 2.0 * t);
-    //        }
-    //    }
-    //    else
-    //    {
-    //        activation = distanceDb > 0.0 ? 1.0 : 0.0;
-    //    }
+        _history.Add(new HistoryCapture(
+            ConvertDbToPower(_captureDb),
+            (double[])_captureDb.Clone()));
+        PruneHistory();
+        RecalculateRollingFromHistory();
 
-    //    // Ratio controls the shape of the activation curve.
-    //    // Larger ratios make the response more gradual near the knee.
-    //    double ratioExponent = Math.Max(1.0, ratio / 10.0);
-    //    double gainFraction = Math.Pow(
-    //        Math.Clamp(activation, 0.0, 1.0),
-    //        ratioExponent);
+        _peakAtLastCapture = _timePeak;
+        _timePeak = 0.0;
+        _lastCaptureUtc = now;
+        RecalculateCorrections();
+    }
 
-    //    double requestedMagnitudeDb = maxGainDb * gainFraction;
-    //    double requestedGainDb = gainSign * requestedMagnitudeDb;
+    private void RecalculateRollingFromHistory()
+    {
+        if (_history.Count == 0)
+        {
+            Array.Clear(_rollingAverageDb);
+            Array.Clear(_rollingPeakDb);
+            return;
+        }
 
-    //    double requestedGainLinear =
-    //        Decibels.DecibelsToLinear(requestedGainDb);
+        Array.Clear(_rollingPeakDb);
+        double[] averagePower = new double[BandCount];
+        for (int i = 0; i < _history.Count; i++)
+        {
+            var capture = _history[i];
+            for (int band = 0; band < BandCount; band++)
+            {
+                averagePower[band] += capture.AveragePower[band];
+                if (capture.PeakDb[band] > _rollingPeakDb[band])
+                    _rollingPeakDb[band] = capture.PeakDb[band];
+            }
+        }
 
-    //    if (!double.IsFinite(Gain_Linear) || Gain_Linear <= 0.0)
-    //        Gain_Linear = 1.0;
+        for (int band = 0; band < BandCount; band++)
+        {
+            _rollingAverageDb[band] = averagePower[band] > 1e-18
+                ? 10.0 * Math.Log10(averagePower[band] / _history.Count)
+                : -120.0;
+        }
+    }
 
-    //    double currentGainDb =
-    //        Decibels.LinearToDecibels(Gain_Linear);
+    private void PruneHistory()
+    {
+        long cutoff = DateTime.UtcNow.AddSeconds(-AnalysisMemorySeconds).Ticks;
+        for (int i = _history.Count - 1; i >= 0; i--)
+        {
+            if (_history[i].TimestampTicks < cutoff)
+                _history.RemoveAt(i);
+        }
+    }
 
-    //    bool movingAwayFromUnity =
-    //        Math.Abs(requestedGainDb) > Math.Abs(currentGainDb);
+    private void RecalculateCorrections()
+    {
+        if (!_correctionsInitialized)
+            InitializeCorrections();
 
-    //    // If the signal is on the inactive side of the threshold and the
-    //    // requested EQ magnitude is lower, remove the existing dynamic
-    //    // gain immediately. Do not wait for ReleaseTime_ms.
-    //    bool thresholdRequiresImmediateReduction =
-    //        distanceDb <= 0.0 &&
-    //        Math.Abs(requestedGainDb) < Math.Abs(currentGainDb);
+        BuildTargetCurves();
+        double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
+        double upper = Math.Clamp(
+            UpperCorrectionFrequencyHz,
+            lower + 0.1,
+            _sampleRate * 0.49);
+        double maxGain = Math.Clamp(MaximumCorrectionDb, 0.0, 24.0);
 
-    //    if (thresholdRequiresImmediateReduction)
-    //    {
-    //        Gain_Linear = 1.0;
-    //    }
-    //    else
-    //    {
-    //        // Attack smooths increases in the dynamic EQ effect.
-    //        // Release smooths reductions while the detector remains active.
-    //        double coeff = movingAwayFromUnity
-    //            ? AttackCoeff
-    //            : ReleaseCoeff;
+        _correctionTargets[0] = CalculateFilterTarget(lower, lower, upper,
+            true, maxGain);
+        for (int i = 0; i < _peq.Length; i++)
+        {
+            double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
+            double frequency = lower * Math.Pow(upper / lower, fraction);
+            _correctionTargets[i + 1] = CalculateFilterTarget(
+                frequency, lower, upper, false, maxGain);
+        }
+    }
 
-    //        coeff = double.IsFinite(coeff)
-    //            ? Math.Clamp(coeff, 0.0, 1.0)
-    //            : 0.0;
+    private double CalculateFilterTarget(
+        double frequency,
+        double lower,
+        double upper,
+        bool lowShelf,
+        double maxGain)
+    {
+        int index = ClosestFrequencyIndex(frequency);
+        double target = lowShelf
+            ? (_targetAverageDb[index] + _targetPeakDb[index]) * 0.5
+            : _targetPeakDb[index];
+        double measured = lowShelf
+            ? (_rollingAverageDb[index] + _rollingPeakDb[index]) * 0.5
+            : (_rollingAverageDb[index] + _rollingPeakDb[index]) * 0.5;
+        double residual = target - measured;
+        if (!double.IsFinite(residual))
+            residual = 0.0;
+        return Math.Clamp(residual, -maxGain, maxGain);
+    }
 
-    //        Gain_Linear =
-    //            coeff * Gain_Linear +
-    //            (1.0 - coeff) * requestedGainLinear;
-    //    }
+    private void ApplyDynamicCorrections(
+        Span<double> input,
+        double blockPeak,
+        DSP_Stream currentStream)
+    {
+        if (!_correctionsInitialized)
+            InitializeCorrections();
 
-    //    if (!double.IsFinite(Gain_Linear) || Gain_Linear <= 0.0)
-    //        Gain_Linear = 1.0;
+        double clipProtection = blockPeak > 0.5
+            ? 0.5 / blockPeak
+            : 1.0;
+        clipProtection = Math.Clamp(clipProtection, 0.15, 1.0);
 
-    //    // Publish the actual applied dynamic gain.
-    //    GainApplied = Decibels.LinearToDecibels(Gain_Linear);
+        for (int i = 0; i < _correctionTargets.Length; i++)
+        {
+            double target = i == 0
+                ? Math.Max(0.0, _correctionTargets[i]) * clipProtection
+                : Math.Max(-MaximumCorrectionDb * 0.5,
+                    Math.Min(MaximumCorrectionDb, _correctionTargets[i])) *
+                  clipProtection;
 
-    //    // Update the biquad for the current dynamic gain.
-    //    switch (Biquad_Type)
-    //    {
-    //        case BiquadType.PEQ:
-    //            BiQuad.UpdateGain(GainApplied);
-    //            break;
+            double current = _appliedCorrections[i];
+            bool movingTowardTarget = Math.Abs(target) > Math.Abs(current);
+            double coefficient = movingTowardTarget ? 0.995 : 0.97;
+            double applied = current * coefficient + target * (1.0 - coefficient);
 
-    //        case BiquadType.High_Shelf:
-    //            BiQuad.UpdateGain_HighShelf(GainApplied);
-    //            break;
+            if (Math.Abs(applied) < 0.01)
+                applied = 0.0;
+            _appliedCorrections[i] = applied;
+        }
 
-    //        case BiquadType.Low_Shelf:
-    //            BiQuad.UpdateGain_LowShelf(GainApplied);
-    //            break;
+        double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
+        double upper = Math.Clamp(
+            UpperCorrectionFrequencyHz,
+            lower + 0.1,
+            _sampleRate * 0.49);
 
-    //        default:
-    //            throw new NotSupportedException();
-    //    }
+        _lowShelf.UpdateGain_LowShelf(_appliedCorrections[0]);
+        _correctionStatus[0] = new CorrectionStatus(
+            "DEQ LS", lower, _appliedCorrections[0], 1.0, MaximumCorrectionDb);
+        _lowShelf.TransformInPlace(input, currentStream);
 
-    //    BiQuad.TransformInPlace(input, currentStream);
-    //}
+        for (int i = 0; i < _peq.Length; i++)
+        {
+            double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
+            double frequency = lower * Math.Pow(upper / lower, fraction);
+            double gain = _appliedCorrections[i + 1];
+            _peq[i].UpdateGain(gain);
+            _correctionStatus[i + 1] = new CorrectionStatus(
+                "DEQ PEQ", frequency, gain, 1.2, MaximumCorrectionDb);
+            _peq[i].TransformInPlace(input, currentStream);
+        }
+    }
 
-    ///// <summary>Attenuates when the measured level is above threshold.</summary>
-    //protected void CutAbove(
-    //    Span<double> input,
-    //    double amplitudeAtFrequency_Linear,
-    //    DSP_Stream currentStream)
-    //    => ApplyDynamicMode(
-    //        input,
-    //        amplitudeAtFrequency_Linear,
-    //        currentStream,
-    //        direction: +1,
-    //        gainSign: -1);
+    private void BuildTargetCurves()
+    {
+        for (int i = 0; i < BandCount; i++)
+        {
+            double frequency = _frequencyBandsHz[i];
+            double target = GetHouseCurveDb(frequency);
+            _targetAverageDb[i] =
+                target + TargetAverageOffsetDb;
+            _targetPeakDb[i] =
+                target + TargetPeakOffsetDb;
+        }
+    }
 
-    ///// <summary>Attenuates when the measured level is below threshold.</summary>
-    //protected void CutBelow(
-    //    Span<double> input,
-    //    double amplitudeAtFrequency_Linear,
-    //    DSP_Stream currentStream)
-    //    => ApplyDynamicMode(
-    //        input,
-    //        amplitudeAtFrequency_Linear,
-    //        currentStream,
-    //        direction: -1,
-    //        gainSign: -1);
+    private double GetHouseCurveDb(double frequency)
+    {
+        switch (SelectedHouseCurve)
+        {
+            case HouseCurve.PinkNoiseSloped:
+                return -10.0 * Math.Log10(frequency / 1000.0);
+            case HouseCurve.BassBoost6dB:
+                return BassShelfDb(frequency, 6.0);
+            case HouseCurve.BassBoost12dB:
+                return BassShelfDb(frequency, 12.0);
+            case HouseCurve.BassBoost18dB:
+                return BassShelfDb(frequency, 18.0);
+            case HouseCurve.BassBoost24dB:
+                return BassShelfDb(frequency, 24.0);
+            default:
+                return 0.0;
+        }
+    }
 
-    ///// <summary>Boosts when the measured level is above threshold.</summary>
-    //protected void BoostAbove(
-    //    Span<double> input,
-    //    double amplitudeAtFrequency_Linear,
-    //    DSP_Stream currentStream)
-    //    => ApplyDynamicMode(
-    //        input,
-    //        amplitudeAtFrequency_Linear,
-    //        currentStream,
-    //        direction: +1,
-    //        gainSign: +1);
+    private double BassShelfDb(double frequency, double gain)
+    {
+        double upper = Math.Max(UpperCorrectionFrequencyHz, LowerCorrectionFrequencyHz + 0.1);
+        if (frequency >= upper)
+            return 0.0;
+        double fraction = (upper - frequency) / Math.Max(0.1, upper - LowerCorrectionFrequencyHz);
+        return Math.Clamp(fraction, 0.0, 1.0) * gain;
+    }
 
-    ///// <summary>Boosts when the measured level is below threshold.</summary>
-    //protected void BoostBelow(
-    //    Span<double> input,
-    //    double amplitudeAtFrequency_Linear,
-    //    DSP_Stream currentStream)
-    //    => ApplyDynamicMode(
-    //        input,
-    //        amplitudeAtFrequency_Linear,
-    //        currentStream,
-    //        direction: -1,
-    //        gainSign: +1);
+    private int ClosestFrequencyIndex(double frequency)
+    {
+        int closest = 0;
+        double distance = double.MaxValue;
+        for (int i = 0; i < BandCount; i++)
+        {
+            double next = Math.Abs(Math.Log(_frequencyBandsHz[i]) -
+                Math.Log(Math.Max(1.0, frequency)));
+            if (next < distance)
+            {
+                distance = next;
+                closest = i;
+            }
+        }
+        return closest;
+    }
 
-    #endregion
+    private static double[] ConvertDbToPower(double[] db)
+    {
+        var power = new double[db.Length];
+        for (int i = 0; i < db.Length; i++)
+            power[i] = Math.Pow(10.0, db[i] / 10.0);
+        return power;
+    }
 
-    #region IFilter Interface
+    private static double[] CreateFrequencyBands()
+    {
+        var bands = new double[BandCount];
+        for (int i = 0; i < BandCount; i++)
+        {
+            double fraction = i / (double)(BandCount - 1);
+            bands[i] = 1.0 * Math.Pow(20000.0 / 1.0, fraction);
+        }
+        return bands;
+    }
 
+    private static void PerformFft(Complex[] buffer)
+    {
+        int length = buffer.Length;
+        for (int i = 1, j = 0; i < length; i++)
+        {
+            int bit = length >> 1;
+            for (; (j & bit) != 0; bit >>= 1)
+                j ^= bit;
+            j ^= bit;
+            if (i < j)
+            {
+                (buffer[i], buffer[j]) = (buffer[j], buffer[i]);
+            }
+        }
+
+        for (int size = 2; size <= length; size <<= 1)
+        {
+            double angle = -2.0 * Math.PI / size;
+            var step = new Complex(Math.Cos(angle), Math.Sin(angle));
+            for (int start = 0; start < length; start += size)
+            {
+                var phase = Complex.One;
+                int half = size >> 1;
+                for (int i = 0; i < half; i++)
+                {
+                    var even = buffer[start + i];
+                    var odd = phase * buffer[start + i + half];
+                    buffer[start + i] = even + odd;
+                    buffer[start + i + half] = even - odd;
+                    phase *= step;
+                }
+            }
+        }
+    }
+
+    #region IFilter
     public bool FilterEnabled { get; set; }
-
     public IFilter GetFilter => this;
-
-    public FilterTypes FilterType { get; } = FilterTypes.DEQ;
-
+    public FilterTypes FilterType { get; } = FilterTypes.BassRestore;
     public FilterProcessingTypes FilterProcessingType { get; } =
         FilterProcessingTypes.WholeBlock;
 
@@ -399,6 +620,5 @@ public class BassRestore : IFilter
     {
         return CommonFunctions.DeepClone(this);
     }
-
     #endregion
 }
