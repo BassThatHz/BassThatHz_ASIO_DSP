@@ -1,6 +1,7 @@
 namespace Test_Project_1;
 
 using BassThatHz_ASIO_DSP_Processor;
+using System.Numerics;
 using System.Linq;
 
 [TestClass]
@@ -139,6 +140,17 @@ public class Test_BassRestore
     }
 
     [TestMethod]
+    public void PeakingEqGainUpdate_DoesNotAddBroadbandOffset()
+    {
+        var peq = new BiQuadFilter();
+        peq.PeakingEQ(48000, 20.0, 1.2, 0.0);
+        peq.UpdateGain(18.0);
+
+        Assert.AreEqual(18.0, GetResponseDb(peq, 20.0, 48000), 0.01);
+        Assert.AreEqual(0.0, GetResponseDb(peq, 20000.0, 48000), 0.01);
+    }
+
+    [TestMethod]
     public void CuttingRequiresExplicitUserApproval()
     {
         var filter = new BassRestore
@@ -153,6 +165,17 @@ public class Test_BassRestore
         clone.AllowCutting = true;
 
         Assert.IsTrue(clone.AllowCutting);
+    }
+
+    private static double GetResponseDb(BiQuadFilter filter, double frequency, double sampleRate)
+    {
+        Complex z1 = Complex.FromPolarCoordinates(
+            1.0,
+            -2.0 * Math.PI * frequency / sampleRate);
+        Complex z2 = z1 * z1;
+        Complex numerator = filter.a0 + filter.a1 * z1 + filter.a2 * z2;
+        Complex denominator = Complex.One + filter.a3 * z1 + filter.a4 * z2;
+        return 20.0 * Math.Log10(numerator.Magnitude / denominator.Magnitude);
     }
 
     [TestMethod]

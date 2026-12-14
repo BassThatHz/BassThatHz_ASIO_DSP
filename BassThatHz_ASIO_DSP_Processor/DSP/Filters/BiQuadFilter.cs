@@ -549,25 +549,21 @@ namespace NAudio.Dsp
         [MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.AggressiveInlining)]
         public void UpdateGain(double newDbGain)
         {
-            double oldA = Math.Pow(10, this.Gain / 40);
-            double newA = Math.Pow(10, newDbGain / 40);
-
-            double adjustmentFactor = newA / oldA;
-
-            // Apply the adjustment factor to b0, b1, and b2
-            this.b0 *= adjustmentFactor;
-            this.b1 *= adjustmentFactor;
-            this.b2 *= adjustmentFactor;
-
-            // Update the a0, a1, and a2 coefficients accordingly
-            this.a0 = this.b0 / this.aa0;
-            this.a1 = this.b1 / this.aa0;
-            this.a2 = this.b2 / this.aa0;
-
-            // Note: aa1, aa2, a3, a4 remain unchanged as they are not directly affected by the gain change
-
-            // Update the stored gain value
             this.Gain = newDbGain;
+
+            var w0 = PI2 * this.Frequency / this.SampleRate;
+            var cosw0 = Math.Cos(w0);
+            var sinw0 = Math.Sin(w0);
+            var alpha = sinw0 / (2 * this.Q);
+            var a = Math.Pow(10, newDbGain / 40);
+
+            var b0 = 1 + alpha * a;
+            var b1 = -2 * cosw0;
+            var b2 = 1 - alpha * a;
+            var aa0 = 1 + alpha / a;
+            var aa1 = -2 * cosw0;
+            var aa2 = 1 - alpha / a;
+            this.SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.AggressiveInlining)]
