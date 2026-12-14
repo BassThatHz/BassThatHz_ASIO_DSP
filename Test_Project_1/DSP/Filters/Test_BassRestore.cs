@@ -124,6 +124,21 @@ public class Test_BassRestore
     }
 
     [TestMethod]
+    public void ApplySettings_AnchorsLowShelfAtUpperCorrectionFrequency()
+    {
+        var filter = new BassRestore
+        {
+            LowerCorrectionFrequencyHz = 1.0,
+            UpperCorrectionFrequencyHz = 30.0
+        };
+        filter.ResetSampleRate(48000);
+
+        filter.ApplySettings();
+
+        Assert.AreEqual(30.0, filter.ActiveCorrections[0].FrequencyHz);
+    }
+
+    [TestMethod]
     public void CuttingRequiresExplicitUserApproval()
     {
         var filter = new BassRestore

@@ -453,8 +453,8 @@ public partial class FormBassRestore : Form
             series.IsVisibleInLegend = true;
             series.Legend = "BassRestoreLegend";
             series.YAxisType = i == names.Length - 1
-                ? AxisType.Primary
-                : AxisType.Secondary;
+                ? AxisType.Secondary
+                : AxisType.Primary;
         }
     }
 
@@ -485,14 +485,14 @@ public partial class FormBassRestore : Form
             _chartArea0.AxisX.Minimum = 1;
             _chartArea0.AxisX.Maximum = 20000;
             _chartArea0.AxisX.IsLogarithmic = true;
-            _chartArea0.AxisY.Minimum = -24;
-            _chartArea0.AxisY.Maximum = 24;
-            _chartArea0.AxisY.Interval = 6;
-            _chartArea0.AxisY.Title = "Correction EQ (dB)";
-            _chartArea0.AxisY2.Minimum = -144;
-            _chartArea0.AxisY2.Maximum = 0;
-            _chartArea0.AxisY2.Interval = 12;
-            _chartArea0.AxisY2.Title = "Magnitude (dBFS)";
+            _chartArea0.AxisY.Minimum = -144;
+            _chartArea0.AxisY.Maximum = 0;
+            _chartArea0.AxisY.Interval = 12;
+            _chartArea0.AxisY.Title = "Magnitude (dBFS)";
+            _chartArea0.AxisY2.Minimum = -24;
+            _chartArea0.AxisY2.Maximum = 24;
+            _chartArea0.AxisY2.Interval = 6;
+            _chartArea0.AxisY2.Title = "Correction EQ (dB)";
             _chartArea0.AxisY2.MajorGrid.Enabled = false;
         }
 
@@ -628,21 +628,21 @@ public partial class FormBassRestore : Form
 
         var chartArea = _chartArea0 ?? chartControl.ChartAreas[0];
 
-        // The primary left axis shows correction gain; dBFS response series use AxisY2.
+        // The primary left axis shows dBFS; correction gain uses AxisY2 on the right.
         chartArea.AxisY.Interval = 12;
         chartArea.AxisY.IntervalType = DateTimeIntervalType.Number;
         //DEFECT FIX: double.Parse on user-editable text boxes escalated a half-typed value into
         //the "A fatal error has occured / abort the app?" dialog. Fall back to the existing axis
         //bounds when the text is not a valid number.
-        double Local_MaxDb = 24;
+        double Local_MaxDb = 0;
         chartArea.AxisY.Maximum = Local_MaxDb;
 
-        double Local_MinDb = -24;
+        double Local_MinDb = -144;
         chartArea.AxisY.Minimum = Local_MinDb;
 
         chartArea.AxisY.MinorGrid.Enabled = true;
-        chartArea.AxisY.MinorGrid.Interval = 3;
-        chartArea.AxisY.Title = "Correction EQ (dB)";
+        chartArea.AxisY.MinorGrid.Interval = 6;
+        chartArea.AxisY.Title = "Magnitude (dBFS)";
 
         // Configure X-axis (frequency)
         chartArea.AxisX.IntervalType = DateTimeIntervalType.Number;
@@ -653,17 +653,17 @@ public partial class FormBassRestore : Form
         chartArea.AxisX.IsLogarithmic = true;
         chartArea.AxisX.Title = "Frequency (Hz)";
 
-        // Configure secondary Y-axis for response magnitude in dBFS.
-        chartArea.AxisY2.Title = "Magnitude (dBFS)";
+        // Configure secondary Y-axis for correction gain in dB.
+        chartArea.AxisY2.Title = "Correction EQ (dB)";
         chartArea.AxisY2.MajorGrid.Enabled = false;
         chartArea.AxisY2.MinorGrid.Enabled = false;
-        chartArea.AxisY2.Minimum = -144;
-        chartArea.AxisY2.Maximum = 0;
-        chartArea.AxisY2.Interval = 12;
+        chartArea.AxisY2.Minimum = -24;
+        chartArea.AxisY2.Maximum = 24;
+        chartArea.AxisY2.Interval = 6;
 
         var series1 = _seriesMag ?? chartControl.Series.FindByName("Series1") ?? chartControl.Series.Add("Series1");
 
-        series1.YAxisType = AxisType.Secondary;
+        series1.YAxisType = AxisType.Primary;
         series1.ChartType = SeriesChartType.Line;
         series1.Color = System.Drawing.Color.Blue;
         series1.BorderWidth = 2;

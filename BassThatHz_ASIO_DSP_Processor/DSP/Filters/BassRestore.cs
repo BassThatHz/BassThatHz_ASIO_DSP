@@ -270,6 +270,7 @@ public class BassRestore : IFilter
             Math.Max(LowerCorrectionFrequencyHz + 0.1, _sampleRate * 0.49));
         MaximumCorrectionDb = Math.Clamp(MaximumCorrectionDb, 0.0, 24.0);
 
+        InitializeCorrections();
         BuildTargetCurves();
         PruneHistory();
         RecalculateCorrections();
@@ -297,7 +298,7 @@ public class BassRestore : IFilter
             _sampleRate * 0.49);
 
         _lowShelf = new BiQuadFilter();
-        _lowShelf.LowShelf(_sampleRate, lower, 1.0, 0.0);
+        _lowShelf.LowShelf(_sampleRate, upper, 1.0, 0.0);
         for (int i = 0; i < _peq.Length; i++)
         {
             double fraction = _peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length;
@@ -310,7 +311,7 @@ public class BassRestore : IFilter
         Array.Clear(_appliedCorrections);
         Array.Clear(_correctionStatus);
         _correctionStatus[0] = new CorrectionStatus(
-            "DEQ LS", lower, 0.0, 1.0, MaximumCorrectionDb);
+            "DEQ LS", upper, 0.0, 1.0, MaximumCorrectionDb);
         for (int i = 0; i < _peq.Length; i++)
         {
             double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
@@ -446,7 +447,7 @@ public class BassRestore : IFilter
 
         var basisFilters = new BiQuadFilter[5];
         basisFilters[0] = new BiQuadFilter();
-        basisFilters[0].LowShelf(_sampleRate, lower, 1.0, 1.0);
+        basisFilters[0].LowShelf(_sampleRate, upper, 1.0, 1.0);
         for (int i = 0; i < _peq.Length; i++)
         {
             double fraction = (_peq.Length == 1 ? 0.5 : (i + 0.5) / _peq.Length);
@@ -455,21 +456,7 @@ public class BassRestore : IFilter
             basisFilters[i + 1].PeakingEQ(_sampleRate, frequency, 1.2, 1.0);
         }
 
-        double desiredMeanDb = 0.0;
-        int inRangeBandCount = 0;
-        for (int band = 0; band < BandCount; band++)
-        {
-            double frequency = _frequencyBandsHz[band];
-            if (frequency >= lower && frequency <= upper &&
-                _rollingAverageDb[band] > -144.0)
-            {
-                desiredMeanDb += _rollingAverageDb[band];
-                inRangeBandCount++;
-            }
-        }
-        desiredMeanDb = inRangeBandCount > 0
-            ? desiredMeanDb / inRangeBandCount
-            : -144.0;
+        double referenceLevelDb = GetUpperBandReferenceLevel(lower, upper);
 
         var desiredCorrection = new double[BandCount];
         for (int band = 0; band < BandCount; band++)
@@ -482,7 +469,7 @@ public class BassRestore : IFilter
                 continue;
             }
 
-            double target = desiredMeanDb + GetHouseCurveDb(frequency);
+            double target = referenceLevelDb + GetHouseCurveDb(frequency);
             double correction = target - _rollingAverageDb[band];
             double headroomDb = Math.Max(0.0, -_rollingPeakDb[band]);
             correction = AllowCutting
@@ -645,7 +632,7 @@ public class BassRestore : IFilter
             _sampleRate * 0.49);
 
         _correctionStatus[0] = new CorrectionStatus(
-            "DEQ LS", lower, _appliedCorrections[0], 1.0, MaximumCorrectionDb);
+            "DEQ LS", upper, _appliedCorrections[0], 1.0, MaximumCorrectionDb);
         _lowShelf.TransformInPlace(input, currentStream);
 
         for (int i = 0; i < _peq.Length; i++)
@@ -775,12 +762,32 @@ public class BassRestore : IFilter
         return magnitude > 1e-12 ? 20.0 * Math.Log10(magnitude) : -120.0;
     }
 
+    private double GetUpperBandReferenceLevel(double lower, double upper)
+    {
+        double referenceLevelDb = 0.0;
+        int referenceBandCount = 0;
+        for (int band = BandCount - 1; band >= 0 && referenceBandCount < 3; band--)
+        {
+            double frequency = _frequencyBandsHz[band];
+            if (frequency < lower || frequency > upper ||
+                _rollingAverageDb[band] <= -144.0)
+                continue;
+
+            referenceLevelDb += _rollingAverageDb[band];
+            referenceBandCount++;
+        }
+
+        return referenceBandCount > 0
+            ? referenceLevelDb / referenceBandCount
+            : -144.0;
+    }
+
     private double GetHouseCurveDb(double frequency)
     {
         switch (SelectedHouseCurve)
         {
             case HouseCurve.PinkNoiseSloped:
-                return -10.0 * Math.Log10(frequency / 1000.0);
+                return BassShelfDb(frequency, 12.0);
             case HouseCurve.BassBoost6dB:
                 return BassShelfDb(frequency, 6.0);
             case HouseCurve.BassBoost12dB:
@@ -796,10 +803,15 @@ public class BassRestore : IFilter
 
     private double BassShelfDb(double frequency, double gain)
     {
-        double upper = Math.Max(UpperCorrectionFrequencyHz, LowerCorrectionFrequencyHz + 0.1);
+        double lower = Math.Max(1.0, LowerCorrectionFrequencyHz);
+        double upper = Math.Max(UpperCorrectionFrequencyHz, lower + 0.1);
         if (frequency >= upper)
             return 0.0;
-        double fraction = (upper - frequency) / Math.Max(0.1, upper - LowerCorrectionFrequencyHz);
+        if (frequency <= lower)
+            return gain;
+
+        double fraction =
+            Math.Log(upper / frequency) / Math.Log(upper / lower);
         return Math.Clamp(fraction, 0.0, 1.0) * gain;
     }
 
