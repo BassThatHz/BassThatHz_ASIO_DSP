@@ -50,6 +50,8 @@ public class SmartGain : IFilter
 
     public double MaxAllowedLinearGain { get; protected set; } = 0;
 
+    public double PeakLimitDbFS { get; set; } = -0.1d;
+
     protected double _GaindB = 0;
     public double GaindB
     {
@@ -86,6 +88,7 @@ public class SmartGain : IFilter
 
         double peakLevel = this.PeakLevelLinear;
         DateTime startPeak = this.StartPeakDuration;
+        int newPeakIndex = -1;
 
         double headroomLinear = this.HeadroomLinear;
         double actualGainLinear = this.ActualGainLinear;
@@ -104,18 +107,22 @@ public class SmartGain : IFilter
             startPeak = now;
         }
 
-        // Determine the block peak before applying a consistent gain across the block.
+        // Find a new running peak before processing so gain reduction can be ramped to its sample.
         for (int i = 0; i < len; i++)
         {
             double instAbs = Math.Abs(input[i]);
             if (instAbs > peakLevel)
             {
                 peakLevel = instAbs;
+                newPeakIndex = i;
                 startPeak = now;
             }
         }
 
-        const double maximumOutputPeak = 0.988d;
+        double peakLimitDbFS = double.IsFinite(this.PeakLimitDbFS)
+            ? Math.Min(0.0d, this.PeakLimitDbFS)
+            : -0.1d;
+        double maximumOutputPeak = Decibels.DecibelsToLinear(peakLimitDbFS);
         maxAllowedLinearGain = peakLevel > 0 ? maximumOutputPeak / peakLevel : double.PositiveInfinity;
 
         if (requestedGain > maxAllowedLinearGain)
@@ -129,11 +136,28 @@ public class SmartGain : IFilter
             actualGainLinear = requestedGain;
         }
 
-        // Apply the same gain to every sample and measure the resulting output peak.
+        double rampStartGain = this.ActualGainLinear;
+        if (!double.IsFinite(rampStartGain) || rampStartGain <= 0.0)
+            rampStartGain = requestedGain;
+
+        bool rampReduction = newPeakIndex > 0 && actualGainLinear < rampStartGain;
+
+        // Ramp reductions across the block up to the sample that established the new peak.
         for (int i = 0; i < len; i++)
         {
             double sample = input[i];
-            double result = sample * actualGainLinear;
+            double sampleGain = actualGainLinear;
+            if (rampReduction && i < newPeakIndex)
+            {
+                double progress = (double)i / newPeakIndex;
+                sampleGain = rampStartGain + (actualGainLinear - rampStartGain) * progress;
+            }
+
+            double sampleAbs = Math.Abs(sample);
+            if (sampleAbs > 0.0)
+                sampleGain = Math.Min(sampleGain, maximumOutputPeak / sampleAbs);
+
+            double result = sample * sampleGain;
             double rvAbs = Math.Abs(result);
             if (rvAbs > outputPeakLevel)
                 outputPeakLevel = rvAbs;
