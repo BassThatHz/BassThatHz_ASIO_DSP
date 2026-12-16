@@ -6,27 +6,15 @@ using BassThatHz_ASIO_DSP_Processor.GUI.Forms;
 using System;
 using System.Windows.Forms;
 
-public sealed class BassRestoreControl : UserControl, IFilterControl, ISetDeepClonedFilter
+public sealed partial class BassRestoreControl : UserControl, IFilterControl, ISetDeepClonedFilter
 {
-    private readonly Button _configureButton = new();
-    private readonly Label _summaryLabel = new();
     private BassRestore _filter = new();
     private FormBassRestore? _form;
 
     public BassRestoreControl()
     {
-        Size = new System.Drawing.Size(1090, 52);
-        _configureButton.Location = new System.Drawing.Point(19, 16);
-        _configureButton.Size = new System.Drawing.Size(150, 24);
-        _configureButton.Text = "Configure Bass Restore";
-        _configureButton.Click += ConfigureButtonClick;
-
-        _summaryLabel.Location = new System.Drawing.Point(180, 18);
-        _summaryLabel.Size = new System.Drawing.Size(850, 24);
-        _summaryLabel.Text = "Target curves, rolling FFT analysis and DEQ correction";
-
-        Controls.Add(_configureButton);
-        Controls.Add(_summaryLabel);
+        InitializeComponent();
+        UpdateSummary();
     }
 
     private void ConfigureButtonClick(object? sender, EventArgs e)
@@ -37,12 +25,19 @@ public sealed class BassRestoreControl : UserControl, IFilterControl, ISetDeepCl
         _form.FormClosing += (s, args) =>
         {
             if (_form.SavedChanges)
-                _summaryLabel.Text =
-                    $"Memory {_filter.AnalysisMemorySeconds / 60:0.#} min | " +
-                    $"Poll {_filter.PollingIntervalSeconds:0.0} s | " +
-                    $"{_filter.LowerCorrectionFrequencyHz:0.#}-{_filter.UpperCorrectionFrequencyHz:0.#} Hz";
+                UpdateSummary();
         };
         Debug.ShowFormSafe(_form, this);
+    }
+
+    private void UpdateSummary()
+    {
+        _summaryLabel.Text =
+            $"House curve type: {_filter.SelectedHouseCurve} | " +
+            $"Max gain: {_filter.MaximumCorrectionDb:0.#} dB | " +
+            $"Memory {_filter.AnalysisMemorySeconds / 60:0.#} min | " +
+            $"Poll {_filter.PollingIntervalSeconds:0.0} s | " +
+            $"{_filter.LowerCorrectionFrequencyHz:0.#}-{_filter.UpperCorrectionFrequencyHz:0.#} Hz";
     }
 
     public void ApplySettings()
@@ -58,10 +53,7 @@ public sealed class BassRestoreControl : UserControl, IFilterControl, ISetDeepCl
         {
             _filter = filter;
             _filter.ApplySettings();
-            _summaryLabel.Text =
-                $"Memory {_filter.AnalysisMemorySeconds / 60:0.#} min | " +
-                $"Poll {_filter.PollingIntervalSeconds:0.0} s | " +
-                $"{_filter.LowerCorrectionFrequencyHz:0.#}-{_filter.UpperCorrectionFrequencyHz:0.#} Hz";
+            UpdateSummary();
         }
     }
 }

@@ -112,6 +112,9 @@
     <Compile Update="GUI\Controls\Filters\PolarityControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Update="GUI\Controls\Filters\BassRestoreControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Update="GUI\Controls\StreamControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
