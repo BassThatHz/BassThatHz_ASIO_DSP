@@ -2,31 +2,43 @@
 
 namespace BassThatHz_ASIO_DSP_Processor.GUI.Controls.Filters;
 
+#region Usings
 using BassThatHz_ASIO_DSP_Processor.GUI.Forms;
 using System;
 using System.Windows.Forms;
+#endregion
 
-public sealed class BassRestoreControl : UserControl, IFilterControl, ISetDeepClonedFilter
+/// <summary>
+///  BassThatHz ASIO DSP Processor Engine
+///  Copyright (c) 2026 BassThatHz
+/// 
+/// Permission is hereby granted to use this software 
+/// and associated documentation files (the "Software"), 
+/// for educational purposess, scientific purposess or private purposess
+/// or as part of an open-source community project, 
+/// (and NOT for commerical use or resale in substaintial part or whole without prior authorization)
+/// and all copies of the Software subject to the following conditions:
+/// 
+/// The copyright notice and this permission notice shall be included in all
+/// copies or substantial portions of the Software.
+// 
+/// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+/// IMPLIED, INCLUDING BUT NOT LIMITED TO FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+/// IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+/// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+/// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+/// SOFTWARE. ENFORCEABLE PORTIONS SHALL REMAIN IF NOT FOUND CONTRARY UNDER LAW.
+/// </summary>
+
+public sealed partial class BassRestoreControl : UserControl, IFilterControl, ISetDeepClonedFilter
 {
-    private readonly Button _configureButton = new();
-    private readonly Label _summaryLabel = new();
     private BassRestore _filter = new();
     private FormBassRestore? _form;
 
     public BassRestoreControl()
     {
-        Size = new System.Drawing.Size(1090, 52);
-        _configureButton.Location = new System.Drawing.Point(19, 16);
-        _configureButton.Size = new System.Drawing.Size(150, 24);
-        _configureButton.Text = "Configure Bass Restore";
-        _configureButton.Click += ConfigureButtonClick;
-
-        _summaryLabel.Location = new System.Drawing.Point(180, 18);
-        _summaryLabel.Size = new System.Drawing.Size(850, 24);
-        _summaryLabel.Text = "Target curves, rolling FFT analysis and DEQ correction";
-
-        Controls.Add(_configureButton);
-        Controls.Add(_summaryLabel);
+        InitializeComponent();
+        UpdateSummary();
     }
 
     private void ConfigureButtonClick(object? sender, EventArgs e)
@@ -37,12 +49,19 @@ public sealed class BassRestoreControl : UserControl, IFilterControl, ISetDeepCl
         _form.FormClosing += (s, args) =>
         {
             if (_form.SavedChanges)
-                _summaryLabel.Text =
-                    $"Memory {_filter.AnalysisMemorySeconds / 60:0.#} min | " +
-                    $"Poll {_filter.PollingIntervalSeconds:0.0} s | " +
-                    $"{_filter.LowerCorrectionFrequencyHz:0.#}-{_filter.UpperCorrectionFrequencyHz:0.#} Hz";
+                UpdateSummary();
         };
         Debug.ShowFormSafe(_form, this);
+    }
+
+    private void UpdateSummary()
+    {
+        _summaryLabel.Text =
+            $"House curve type: {_filter.SelectedHouseCurve} | " +
+            $"Max gain: {_filter.MaximumCorrectionDb:0.#} dB | " +
+            $"Memory {_filter.AnalysisMemorySeconds / 60:0.#} min | " +
+            $"Poll {_filter.PollingIntervalSeconds:0.0} s | " +
+            $"{_filter.LowerCorrectionFrequencyHz:0.#}-{_filter.UpperCorrectionFrequencyHz:0.#} Hz";
     }
 
     public void ApplySettings()
@@ -58,10 +77,7 @@ public sealed class BassRestoreControl : UserControl, IFilterControl, ISetDeepCl
         {
             _filter = filter;
             _filter.ApplySettings();
-            _summaryLabel.Text =
-                $"Memory {_filter.AnalysisMemorySeconds / 60:0.#} min | " +
-                $"Poll {_filter.PollingIntervalSeconds:0.0} s | " +
-                $"{_filter.LowerCorrectionFrequencyHz:0.#}-{_filter.UpperCorrectionFrequencyHz:0.#} Hz";
+            UpdateSummary();
         }
     }
 }

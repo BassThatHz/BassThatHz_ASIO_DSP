@@ -38,6 +38,8 @@ public class SmartGain : IFilter
 
     public double PeakLevelLinear { get; protected set; } = 0;
 
+    public double OutputPeakLevelLinear { get; protected set; } = 0;
+
     public double InputAbs { get; protected set; } = 0;
 
     public double HeadroomLinear { get; protected set; } = 0;
@@ -47,6 +49,8 @@ public class SmartGain : IFilter
     public double ActualGaindB { get; protected set; } = 0;
 
     public double MaxAllowedLinearGain { get; protected set; } = 0;
+
+    public double PeakLimitDbFS { get; set; } = -0.1d;
 
     protected double _GaindB = 0;
     public double GaindB
@@ -84,12 +88,13 @@ public class SmartGain : IFilter
 
         double peakLevel = this.PeakLevelLinear;
         DateTime startPeak = this.StartPeakDuration;
+        int newPeakIndex = -1;
 
-        // Sample-local working variables
         double headroomLinear = this.HeadroomLinear;
         double actualGainLinear = this.ActualGainLinear;
         double actualGaindB = this.ActualGaindB;
         double maxAllowedLinearGain = this.MaxAllowedLinearGain;
+        double outputPeakLevel = 0;
 
         // Read current time once per block to reduce system calls
         DateTime now = DateTime.UtcNow;
@@ -102,49 +107,68 @@ public class SmartGain : IFilter
             startPeak = now;
         }
 
-        // Main processing loop
+        // Find a new running peak before processing so gain reduction can be ramped to its sample.
         for (int i = 0; i < len; i++)
         {
-            double sample = input[i];
-            double instAbs = sample < 0 ? -sample : sample;
-
-            // Update peak and timestamp
+            double instAbs = Math.Abs(input[i]);
             if (instAbs > peakLevel)
             {
                 peakLevel = instAbs;
+                newPeakIndex = i;
                 startPeak = now;
             }
+        }
 
-            // Max allowed gain to avoid clipping
-            maxAllowedLinearGain = peakLevel > 0 ? 1.0 / peakLevel : double.PositiveInfinity;
+        double peakLimitDbFS = double.IsFinite(this.PeakLimitDbFS)
+            ? Math.Min(0.0d, this.PeakLimitDbFS)
+            : -0.1d;
+        double maximumOutputPeak = Decibels.DecibelsToLinear(peakLimitDbFS);
+        maxAllowedLinearGain = peakLevel > 0 ? maximumOutputPeak / peakLevel : double.PositiveInfinity;
 
-            // Choose actual gain based on clipping avoidance
-            if (requestedGain > maxAllowedLinearGain)
+        if (requestedGain > maxAllowedLinearGain)
+        {
+            actualGaindB = Decibels.LinearToDecibels(maxAllowedLinearGain);
+            actualGainLinear = maxAllowedLinearGain;
+        }
+        else
+        {
+            actualGaindB = gaindB;
+            actualGainLinear = requestedGain;
+        }
+
+        double rampStartGain = this.ActualGainLinear;
+        if (!double.IsFinite(rampStartGain) || rampStartGain <= 0.0)
+            rampStartGain = requestedGain;
+
+        bool rampReduction = newPeakIndex > 0 && actualGainLinear < rampStartGain;
+
+        // Ramp reductions across the block up to the sample that established the new peak.
+        for (int i = 0; i < len; i++)
+        {
+            double sample = input[i];
+            double sampleGain = actualGainLinear;
+            if (rampReduction && i < newPeakIndex)
             {
-                actualGaindB = Decibels.LinearToDecibels(maxAllowedLinearGain);
-                actualGainLinear = maxAllowedLinearGain;
-            }
-            else
-            {
-                actualGaindB = gaindB;
-                actualGainLinear = requestedGain;
+                double progress = (double)i / newPeakIndex;
+                sampleGain = rampStartGain + (actualGainLinear - rampStartGain) * progress;
             }
 
-            // Apply gain
-            double result = sample * actualGainLinear;
+            double sampleAbs = Math.Abs(sample);
+            if (sampleAbs > 0.0)
+                sampleGain = Math.Min(sampleGain, maximumOutputPeak / sampleAbs);
 
-            // Headroom and soft clipping prevention
-            double rvAbs = result < 0 ? -result : result;
-            headroomLinear = rvAbs > 0 ? 1.0 / rvAbs : double.PositiveInfinity;
-            if (rvAbs >= 0.999d)
-                result = Math.Sign(result) * 0.707d;
-
+            double result = sample * sampleGain;
+            double rvAbs = Math.Abs(result);
+            if (rvAbs > outputPeakLevel)
+                outputPeakLevel = rvAbs;
             input[i] = result;
         }
 
         // Write back state once per block
         this.InputAbs = Math.Abs(input[len - 1]);
         this.PeakLevelLinear = peakLevel;
+        this.OutputPeakLevelLinear = outputPeakLevel;
+        headroomLinear = outputPeakLevel > 0 ? maximumOutputPeak / outputPeakLevel : double.PositiveInfinity;
         this.StartPeakDuration = startPeak;
         this.HeadroomLinear = headroomLinear;
         this.ActualGainLinear = actualGainLinear;

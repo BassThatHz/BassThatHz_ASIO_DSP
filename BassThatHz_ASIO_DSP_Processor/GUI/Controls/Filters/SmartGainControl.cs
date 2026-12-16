@@ -60,6 +60,9 @@ public partial class SmartGainControl : UserControl, IFilterControl
 
         this.txtDuration.KeyPress += TxtDuration_KeyPress;
         this.txtDuration.MaxLength = 5;
+
+        this.txtPeakLimit.KeyPress += TxtPeakLimit_KeyPress;
+        InputValidator.Set_TextBox_MaxLength(this.txtPeakLimit);
     }
 
     #endregion
@@ -88,6 +91,17 @@ public partial class SmartGainControl : UserControl, IFilterControl
             this.txtDuration.SelectionStart = this.txtDuration.Text.Length;
         }
     }
+
+    protected void TxtPeakLimit_KeyPress(object? sender, KeyPressEventArgs e)
+    {
+        InputValidator.Validate_IsNumeric_Negative(e);
+        var limited = InputValidator.LimitTo_ReasonableSizedNumber(this.txtPeakLimit.Text);
+        if (!string.Equals(this.txtPeakLimit.Text, limited, StringComparison.Ordinal))
+        {
+            this.txtPeakLimit.Text = limited;
+            this.txtPeakLimit.SelectionStart = this.txtPeakLimit.Text.Length;
+        }
+    }
     #endregion
 
     protected void btnApply_Click(object? sender, EventArgs e)
@@ -101,8 +115,14 @@ public partial class SmartGainControl : UserControl, IFilterControl
             if (!double.TryParse(this.txtDuration.Text, NumberStyles.Float | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var durationMs))
                 throw new FormatException("Invalid duration value");
 
+            if (!double.TryParse(this.txtPeakLimit.Text, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var peakLimitDbFS)
+                || !double.IsFinite(peakLimitDbFS)
+                || peakLimitDbFS > 0.0d)
+                throw new FormatException("Peak limit must be a finite value at or below 0 dBFS");
+
             this.Filter.GaindB = gain;
             this.Filter.Duration = TimeSpan.FromMilliseconds(durationMs);
+            this.Filter.PeakLimitDbFS = peakLimitDbFS;
         }
         catch (Exception ex)
         {
@@ -196,6 +216,7 @@ public partial class SmartGainControl : UserControl, IFilterControl
             // Use invariant culture when converting numbers to strings to avoid culture-related allocations
             this.txtDuration.Text = smartGain.Duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
             this.txtGain.Text = smartGain.GaindB.ToString(CultureInfo.InvariantCulture);
+            this.txtPeakLimit.Text = smartGain.PeakLimitDbFS.ToString(CultureInfo.InvariantCulture);
             this.chkPeakHold.Checked = smartGain.PeakHold;
             this.chkPeak.Checked = !smartGain.PeakHold;
         }
