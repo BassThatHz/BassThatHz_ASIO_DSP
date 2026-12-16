@@ -467,10 +467,8 @@ public class DEQ : IFilter
         if (!double.IsFinite(Gain_Linear) || Gain_Linear <= 0.0)
             Gain_Linear = 1.0;
 
-        // Publish the actual applied dynamic gain.
-        GainApplied = Decibels.LinearToDecibels(Gain_Linear);
-
         // Update the biquad for the current dynamic gain.
+        GainApplied = Decibels.LinearToDecibels(Gain_Linear);
         switch (Biquad_Type)
         {
             case BiquadType.PEQ:
@@ -490,6 +488,42 @@ public class DEQ : IFilter
         }
 
         BiQuad.TransformInPlace(input, currentStream);
+
+        if (gainSign > 0)
+        {
+            double outputPeak = 0.0;
+            for (int i = 0; i < input.Length; i++)
+                outputPeak = Math.Max(outputPeak, Math.Abs(input[i]));
+
+            const double maximumOutputPeak = 0.999d;
+            if (outputPeak >= 1.0)
+            {
+                double reduction = maximumOutputPeak / outputPeak;
+                for (int i = 0; i < input.Length; i++)
+                    input[i] *= reduction;
+
+                Gain_Linear = Math.Max(1.0, Gain_Linear * reduction);
+                GainApplied = Decibels.LinearToDecibels(Gain_Linear);
+
+                switch (Biquad_Type)
+                {
+                    case BiquadType.PEQ:
+                        BiQuad.UpdateGain(GainApplied);
+                        break;
+
+                    case BiquadType.High_Shelf:
+                        BiQuad.UpdateGain_HighShelf(GainApplied);
+                        break;
+
+                    case BiquadType.Low_Shelf:
+                        BiQuad.UpdateGain_LowShelf(GainApplied);
+                        break;
+
+                    default:
+                        throw new NotSupportedException();
+                }
+            }
+        }
     }
 
     /// <summary>Attenuates when the measured level is above threshold.</summary>
