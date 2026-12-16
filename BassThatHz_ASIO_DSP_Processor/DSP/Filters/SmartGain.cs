@@ -115,7 +115,7 @@ public class SmartGain : IFilter
             }
         }
 
-        const double maximumOutputPeak = 0.999d;
+        const double maximumOutputPeak = 0.988d;
         maxAllowedLinearGain = peakLevel > 0 ? maximumOutputPeak / peakLevel : double.PositiveInfinity;
 
         if (requestedGain > maxAllowedLinearGain)
