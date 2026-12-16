@@ -38,6 +38,8 @@ public class SmartGain : IFilter
 
     public double PeakLevelLinear { get; protected set; } = 0;
 
+    public double OutputPeakLevelLinear { get; protected set; } = 0;
+
     public double InputAbs { get; protected set; } = 0;
 
     public double HeadroomLinear { get; protected set; } = 0;
@@ -85,11 +87,11 @@ public class SmartGain : IFilter
         double peakLevel = this.PeakLevelLinear;
         DateTime startPeak = this.StartPeakDuration;
 
-        // Sample-local working variables
         double headroomLinear = this.HeadroomLinear;
         double actualGainLinear = this.ActualGainLinear;
         double actualGaindB = this.ActualGaindB;
         double maxAllowedLinearGain = this.MaxAllowedLinearGain;
+        double outputPeakLevel = 0;
 
         // Read current time once per block to reduce system calls
         DateTime now = DateTime.UtcNow;
@@ -102,49 +104,47 @@ public class SmartGain : IFilter
             startPeak = now;
         }
 
-        // Main processing loop
+        // Determine the block peak before applying a consistent gain across the block.
         for (int i = 0; i < len; i++)
         {
-            double sample = input[i];
-            double instAbs = sample < 0 ? -sample : sample;
-
-            // Update peak and timestamp
+            double instAbs = Math.Abs(input[i]);
             if (instAbs > peakLevel)
             {
                 peakLevel = instAbs;
                 startPeak = now;
             }
+        }
 
-            // Max allowed gain to avoid clipping
-            maxAllowedLinearGain = peakLevel > 0 ? 1.0 / peakLevel : double.PositiveInfinity;
+        const double maximumOutputPeak = 0.999d;
+        maxAllowedLinearGain = peakLevel > 0 ? maximumOutputPeak / peakLevel : double.PositiveInfinity;
 
-            // Choose actual gain based on clipping avoidance
-            if (requestedGain > maxAllowedLinearGain)
-            {
-                actualGaindB = Decibels.LinearToDecibels(maxAllowedLinearGain);
-                actualGainLinear = maxAllowedLinearGain;
-            }
-            else
-            {
-                actualGaindB = gaindB;
-                actualGainLinear = requestedGain;
-            }
+        if (requestedGain > maxAllowedLinearGain)
+        {
+            actualGaindB = Decibels.LinearToDecibels(maxAllowedLinearGain);
+            actualGainLinear = maxAllowedLinearGain;
+        }
+        else
+        {
+            actualGaindB = gaindB;
+            actualGainLinear = requestedGain;
+        }
 
-            // Apply gain
+        // Apply the same gain to every sample and measure the resulting output peak.
+        for (int i = 0; i < len; i++)
+        {
+            double sample = input[i];
             double result = sample * actualGainLinear;
-
-            // Headroom and soft clipping prevention
-            double rvAbs = result < 0 ? -result : result;
-            headroomLinear = rvAbs > 0 ? 1.0 / rvAbs : double.PositiveInfinity;
-            if (rvAbs >= 0.999d)
-                result = Math.Sign(result) * 0.707d;
-
+            double rvAbs = Math.Abs(result);
+            if (rvAbs > outputPeakLevel)
+                outputPeakLevel = rvAbs;
             input[i] = result;
         }
 
         // Write back state once per block
         this.InputAbs = Math.Abs(input[len - 1]);
         this.PeakLevelLinear = peakLevel;
+        this.OutputPeakLevelLinear = outputPeakLevel;
+        headroomLinear = outputPeakLevel > 0 ? maximumOutputPeak / outputPeakLevel : double.PositiveInfinity;
         this.StartPeakDuration = startPeak;
         this.HeadroomLinear = headroomLinear;
         this.ActualGainLinear = actualGainLinear;
