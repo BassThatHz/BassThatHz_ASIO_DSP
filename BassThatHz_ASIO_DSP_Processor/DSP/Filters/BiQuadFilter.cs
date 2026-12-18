@@ -80,7 +80,8 @@ namespace NAudio.Dsp
             NF,
             BPF,
             APF,
-            Inv
+            Inv,
+            LT
         }
 
         // Public fields (converted from auto-properties to reduce property overhead)
@@ -89,6 +90,10 @@ namespace NAudio.Dsp
         public double Q;
         public double Slope;
         public double Gain;
+        public double LinkwitzSourceFrequency;
+        public double LinkwitzSourceQ;
+        public double LinkwitzTargetFrequency;
+        public double LinkwitzTargetQ;
 
         // coefficients (exposed as fields for lower overhead)
         public double aa0;
@@ -290,6 +295,15 @@ namespace NAudio.Dsp
                     this.PhaseInvertFilter(this.SampleRate, this.Frequency, this.Q);
                     break;
 
+                case BiQuadFilterTypes.LT:
+                    this.LinkwitzTransform(
+                        this.SampleRate,
+                        this.LinkwitzSourceFrequency,
+                        this.LinkwitzSourceQ,
+                        this.LinkwitzTargetFrequency,
+                        this.LinkwitzTargetQ);
+                    break;
+
                 default:
                     throw new NotSupportedException("Unknown Filter Type");
             }
@@ -391,6 +405,64 @@ namespace NAudio.Dsp
 
             this.SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
         }
+
+        /// <summary>
+        /// Creates a Linkwitz transform that changes a second-order response from the source
+        /// frequency/Q to the target frequency/Q.
+        /// </summary>
+        public void LinkwitzTransform(
+            double sampleRate,
+            double sourceFrequency,
+            double sourceQ,
+            double targetFrequency,
+            double targetQ)
+        {
+            ValidateLinkwitzParameters(sampleRate, sourceFrequency, sourceQ, nameof(sourceFrequency));
+            ValidateLinkwitzParameters(sampleRate, targetFrequency, targetQ, nameof(targetFrequency));
+
+            this.SampleRate = sampleRate;
+            this.Frequency = targetFrequency;
+            this.Q = targetQ;
+            this.LinkwitzSourceFrequency = sourceFrequency;
+            this.LinkwitzSourceQ = sourceQ;
+            this.LinkwitzTargetFrequency = targetFrequency;
+            this.LinkwitzTargetQ = targetQ;
+            this.BiQuadFilterType = BiQuadFilterTypes.LT;
+
+            this.Init();
+
+            // Bilinear-transform the source and target second-order polynomials, with
+            // frequency prewarping so their corner frequencies remain correct digitally.
+            double SourceTangent = Math.Tan(Math.PI * sourceFrequency / sampleRate);
+            double TargetTangent = Math.Tan(Math.PI * targetFrequency / sampleRate);
+            double SourceTangentSquared = SourceTangent * SourceTangent;
+            double TargetTangentSquared = TargetTangent * TargetTangent;
+
+            double b0 = 1 + SourceTangent / sourceQ + SourceTangentSquared;
+            double b1 = 2 * (SourceTangentSquared - 1);
+            double b2 = 1 - SourceTangent / sourceQ + SourceTangentSquared;
+            double a0 = 1 + TargetTangent / targetQ + TargetTangentSquared;
+            double a1 = 2 * (TargetTangentSquared - 1);
+            double a2 = 1 - TargetTangent / targetQ + TargetTangentSquared;
+
+            this.SetCoefficients(a0, a1, a2, b0, b1, b2);
+        }
+
+        private static void ValidateLinkwitzParameters(
+            double sampleRate,
+            double frequency,
+            double q,
+            string frequencyParameterName)
+        {
+            if (!IsFinite(sampleRate) || sampleRate <= 0)
+                throw new ArgumentOutOfRangeException(nameof(sampleRate), "Sample rate must be finite and greater than 0.");
+            if (!IsFinite(frequency) || frequency <= 0 || frequency >= sampleRate / 2)
+                throw new ArgumentOutOfRangeException(frequencyParameterName, "Frequency must be greater than 0 Hz and below the Nyquist frequency.");
+            if (!IsFinite(q) || q <= 0)
+                throw new ArgumentOutOfRangeException(nameof(q), "Q must be finite and greater than 0.");
+        }
+
+        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>
         /// Create a High pass filter

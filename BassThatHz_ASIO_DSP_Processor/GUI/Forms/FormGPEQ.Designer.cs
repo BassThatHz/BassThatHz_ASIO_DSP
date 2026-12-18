@@ -40,6 +40,10 @@
             groupBox1 = new System.Windows.Forms.GroupBox();
             BiQuadType_CBO = new System.Windows.Forms.ComboBox();
             lblBiQuadType = new System.Windows.Forms.Label();
+            txtLinkwitzTargetQ = new System.Windows.Forms.TextBox();
+            lblLinkwitzTargetQ = new System.Windows.Forms.Label();
+            txtLinkwitzTargetFrequency = new System.Windows.Forms.TextBox();
+            lblLinkwitzTargetFrequency = new System.Windows.Forms.Label();
             txtSlope = new System.Windows.Forms.TextBox();
             lblSlope = new System.Windows.Forms.Label();
             Apply_PEQ_BTN = new System.Windows.Forms.Button();
@@ -94,6 +98,10 @@
             // 
             groupBox1.Controls.Add(BiQuadType_CBO);
             groupBox1.Controls.Add(lblBiQuadType);
+            groupBox1.Controls.Add(txtLinkwitzTargetQ);
+            groupBox1.Controls.Add(lblLinkwitzTargetQ);
+            groupBox1.Controls.Add(txtLinkwitzTargetFrequency);
+            groupBox1.Controls.Add(lblLinkwitzTargetFrequency);
             groupBox1.Controls.Add(txtSlope);
             groupBox1.Controls.Add(lblSlope);
             groupBox1.Controls.Add(Apply_PEQ_BTN);
@@ -109,7 +117,7 @@
             groupBox1.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             groupBox1.Name = "groupBox1";
             groupBox1.Padding = new System.Windows.Forms.Padding(2, 1, 2, 1);
-            groupBox1.Size = new System.Drawing.Size(479, 112);
+            groupBox1.Size = new System.Drawing.Size(570, 112);
             groupBox1.TabIndex = 289;
             groupBox1.TabStop = false;
             groupBox1.Text = "Biquad Filter";
@@ -132,6 +140,46 @@
             lblBiQuadType.Size = new System.Drawing.Size(34, 15);
             lblBiQuadType.TabIndex = 310;
             lblBiQuadType.Text = "Type:";
+            //
+            // txtLinkwitzTargetQ
+            //
+            txtLinkwitzTargetQ.Location = new System.Drawing.Point(437, 65);
+            txtLinkwitzTargetQ.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            txtLinkwitzTargetQ.Name = "txtLinkwitzTargetQ";
+            txtLinkwitzTargetQ.Size = new System.Drawing.Size(72, 23);
+            txtLinkwitzTargetQ.TabIndex = 313;
+            txtLinkwitzTargetQ.Text = "0.70710678";
+            txtLinkwitzTargetQ.Visible = false;
+            //
+            // lblLinkwitzTargetQ
+            //
+            lblLinkwitzTargetQ.AutoSize = true;
+            lblLinkwitzTargetQ.Location = new System.Drawing.Point(437, 48);
+            lblLinkwitzTargetQ.Name = "lblLinkwitzTargetQ";
+            lblLinkwitzTargetQ.Size = new System.Drawing.Size(49, 15);
+            lblLinkwitzTargetQ.TabIndex = 314;
+            lblLinkwitzTargetQ.Text = "Target Q:";
+            lblLinkwitzTargetQ.Visible = false;
+            //
+            // txtLinkwitzTargetFrequency
+            //
+            txtLinkwitzTargetFrequency.Location = new System.Drawing.Point(350, 65);
+            txtLinkwitzTargetFrequency.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            txtLinkwitzTargetFrequency.Name = "txtLinkwitzTargetFrequency";
+            txtLinkwitzTargetFrequency.Size = new System.Drawing.Size(72, 23);
+            txtLinkwitzTargetFrequency.TabIndex = 315;
+            txtLinkwitzTargetFrequency.Text = "100";
+            txtLinkwitzTargetFrequency.Visible = false;
+            //
+            // lblLinkwitzTargetFrequency
+            //
+            lblLinkwitzTargetFrequency.AutoSize = true;
+            lblLinkwitzTargetFrequency.Location = new System.Drawing.Point(350, 48);
+            lblLinkwitzTargetFrequency.Name = "lblLinkwitzTargetFrequency";
+            lblLinkwitzTargetFrequency.Size = new System.Drawing.Size(76, 15);
+            lblLinkwitzTargetFrequency.TabIndex = 316;
+            lblLinkwitzTargetFrequency.Text = "Target Freq:";
+            lblLinkwitzTargetFrequency.Visible = false;
             // 
             // txtSlope
             // 
@@ -156,7 +204,7 @@
             // Apply_PEQ_BTN
             // 
             Apply_PEQ_BTN.Enabled = false;
-            Apply_PEQ_BTN.Location = new System.Drawing.Point(396, 38);
+            Apply_PEQ_BTN.Location = new System.Drawing.Point(489, 16);
             Apply_PEQ_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Apply_PEQ_BTN.Name = "Apply_PEQ_BTN";
             Apply_PEQ_BTN.Size = new System.Drawing.Size(72, 22);
@@ -234,7 +282,7 @@
             // 
             // Add_PEQ_BTN
             // 
-            Add_PEQ_BTN.Location = new System.Drawing.Point(396, 87);
+            Add_PEQ_BTN.Location = new System.Drawing.Point(489, 89);
             Add_PEQ_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Add_PEQ_BTN.Name = "Add_PEQ_BTN";
             Add_PEQ_BTN.Size = new System.Drawing.Size(75, 22);
@@ -706,6 +754,10 @@
         protected System.Windows.Forms.GroupBox groupBox1;
         protected System.Windows.Forms.ComboBox BiQuadType_CBO;
         protected System.Windows.Forms.Label lblBiQuadType;
+        protected System.Windows.Forms.TextBox txtLinkwitzTargetQ;
+        protected System.Windows.Forms.Label lblLinkwitzTargetQ;
+        protected System.Windows.Forms.TextBox txtLinkwitzTargetFrequency;
+        protected System.Windows.Forms.Label lblLinkwitzTargetFrequency;
         protected System.Windows.Forms.TextBox txtSlope;
         protected System.Windows.Forms.Label lblSlope;
         protected System.Windows.Forms.CheckBox PEQEnabled_CHK;
