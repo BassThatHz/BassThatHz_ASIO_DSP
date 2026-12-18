@@ -551,7 +551,7 @@ public class BassRestore : IFilter
         for (int filter = 0; filter < basisFilters.Length; filter++)
         {
             if (filter < LowShelfCount &&
-                IsLowShelfBelowLowerBound(filter, lower, upper))
+                ShouldDisableLowShelves(lower))
                 continue;
 
             for (int band = 0; band < BandCount; band++)
@@ -710,8 +710,7 @@ public class BassRestore : IFilter
             _sampleRate * 0.49);
         for (int i = 0; i < _correctionTargets.Length; i++)
         {
-            if (i < LowShelfCount &&
-                IsLowShelfBelowLowerBound(i, lower, upper))
+            if (i < LowShelfCount && ShouldDisableLowShelves(lower))
             {
                 _correctionTargets[i] = 0.0;
                 _appliedCorrections[i] = 0.0;
@@ -893,9 +892,9 @@ public class BassRestore : IFilter
         };
     }
 
-    private bool IsLowShelfBelowLowerBound(int index, double lower, double upper)
+    private static bool ShouldDisableLowShelves(double lower)
     {
-        return GetLowShelfFrequency(index, upper) <= lower;
+        return lower > 1.0;
     }
 
     private bool UsesBassBoostHouseCurve()

@@ -174,14 +174,16 @@ public class Test_BassRestore
 
         filter.Transform(input, new DSP_Stream());
 
-        var lowerShelves = filter.ActiveCorrections
-            .Where(item => item.Type == "DEQ LS" && item.FrequencyHz < lowerFrequencyHz);
-        Assert.IsTrue(lowerShelves.Any());
-        Assert.IsTrue(lowerShelves.All(item => item.GainDb == 0.0));
+        var lowShelfCorrections = filter.ActiveCorrections
+            .Where(item => item.Type == "DEQ LS");
+        Assert.AreEqual(3, lowShelfCorrections.Count());
+        Assert.IsTrue(lowShelfCorrections.All(item => item.GainDb == 0.0));
 
         var peqCorrections = filter.ActiveCorrections
             .Where(item => item.Type == "DEQ PEQ");
-        Assert.IsTrue(peqCorrections.All(item => item.FrequencyHz >= lowerFrequencyHz));
+        Assert.IsTrue(peqCorrections.All(item =>
+            item.FrequencyHz >= lowerFrequencyHz &&
+            item.FrequencyHz <= filter.UpperCorrectionFrequencyHz));
     }
 
     [TestMethod]
