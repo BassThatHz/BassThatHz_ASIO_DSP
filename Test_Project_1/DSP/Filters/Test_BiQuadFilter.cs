@@ -81,4 +81,43 @@ public class Test_BiQuadFilter
         Assert.AreEqual(6, filter.b1);
         Assert.AreEqual(7, filter.b2);
     }
+
+    [TestMethod]
+    public void BiQuadFilter_LinkwitzTransform_WithMatchingSourceAndTarget_IsUnity()
+    {
+        var filter = new BiQuadFilter();
+        filter.LinkwitzTransform(48000, 80, 0.707, 80, 0.707);
+
+        Assert.AreEqual(BiQuadFilter.BiQuadFilterTypes.LT, filter.BiQuadFilterType);
+        var expected = new double[] { 1, -0.5, 0.25, 0, 0.75 };
+        var input = (double[])expected.Clone();
+        var output = filter.Transform(input, new DSP_Stream());
+        for (int i = 0; i < expected.Length; i++)
+            Assert.AreEqual(expected[i], output[i], 1e-12);
+    }
+
+    [TestMethod]
+    public void BiQuadFilter_LinkwitzTransform_ChangeSampleRateRecalculatesCoefficients()
+    {
+        var filter = new BiQuadFilter();
+        filter.LinkwitzTransform(48000, 80, 0.707, 35, 0.8);
+        double originalDenominator = filter.aa0;
+
+        filter.ChangeSampleRate(96000);
+
+        Assert.AreEqual(96000, filter.SampleRate);
+        Assert.AreEqual(80, filter.LinkwitzSourceFrequency);
+        Assert.AreEqual(0.707, filter.LinkwitzSourceQ);
+        Assert.AreEqual(35, filter.LinkwitzTargetFrequency);
+        Assert.AreEqual(0.8, filter.LinkwitzTargetQ);
+        Assert.AreNotEqual(originalDenominator, filter.aa0);
+    }
+
+    [TestMethod]
+    public void BiQuadFilter_LinkwitzTransform_RejectsOutOfRangeFrequency()
+    {
+        var filter = new BiQuadFilter();
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+            () => filter.LinkwitzTransform(48000, 24000, 0.707, 35, 0.8));
+    }
 }

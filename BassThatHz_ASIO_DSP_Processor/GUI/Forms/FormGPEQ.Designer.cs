@@ -28,18 +28,22 @@
         /// </summary>
         protected void InitializeComponent()
         {
-            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea2 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
-            System.Windows.Forms.DataVisualization.Charting.Series series3 = new System.Windows.Forms.DataVisualization.Charting.Series();
-            System.Windows.Forms.DataVisualization.Charting.Series series4 = new System.Windows.Forms.DataVisualization.Charting.Series();
-            System.Windows.Forms.DataVisualization.Charting.Title title7 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title8 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title9 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title10 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title11 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title12 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea1 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
+            System.Windows.Forms.DataVisualization.Charting.Series series1 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.Series series2 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.Title title1 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title2 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title3 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title4 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title5 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title6 = new System.Windows.Forms.DataVisualization.Charting.Title();
             groupBox1 = new System.Windows.Forms.GroupBox();
             BiQuadType_CBO = new System.Windows.Forms.ComboBox();
             lblBiQuadType = new System.Windows.Forms.Label();
+            txtLinkwitzTargetQ = new System.Windows.Forms.TextBox();
+            lblLinkwitzTargetQ = new System.Windows.Forms.Label();
+            txtLinkwitzTargetFrequency = new System.Windows.Forms.TextBox();
+            lblLinkwitzTargetFrequency = new System.Windows.Forms.Label();
             txtSlope = new System.Windows.Forms.TextBox();
             lblSlope = new System.Windows.Forms.Label();
             Apply_PEQ_BTN = new System.Windows.Forms.Button();
@@ -94,6 +98,10 @@
             // 
             groupBox1.Controls.Add(BiQuadType_CBO);
             groupBox1.Controls.Add(lblBiQuadType);
+            groupBox1.Controls.Add(txtLinkwitzTargetQ);
+            groupBox1.Controls.Add(lblLinkwitzTargetQ);
+            groupBox1.Controls.Add(txtLinkwitzTargetFrequency);
+            groupBox1.Controls.Add(lblLinkwitzTargetFrequency);
             groupBox1.Controls.Add(txtSlope);
             groupBox1.Controls.Add(lblSlope);
             groupBox1.Controls.Add(Apply_PEQ_BTN);
@@ -109,7 +117,7 @@
             groupBox1.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             groupBox1.Name = "groupBox1";
             groupBox1.Padding = new System.Windows.Forms.Padding(2, 1, 2, 1);
-            groupBox1.Size = new System.Drawing.Size(479, 112);
+            groupBox1.Size = new System.Drawing.Size(480, 127);
             groupBox1.TabIndex = 289;
             groupBox1.TabStop = false;
             groupBox1.Text = "Biquad Filter";
@@ -133,9 +141,49 @@
             lblBiQuadType.TabIndex = 310;
             lblBiQuadType.Text = "Type:";
             // 
+            // txtLinkwitzTargetQ
+            // 
+            txtLinkwitzTargetQ.Location = new System.Drawing.Point(397, 65);
+            txtLinkwitzTargetQ.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            txtLinkwitzTargetQ.Name = "txtLinkwitzTargetQ";
+            txtLinkwitzTargetQ.Size = new System.Drawing.Size(72, 23);
+            txtLinkwitzTargetQ.TabIndex = 313;
+            txtLinkwitzTargetQ.Text = "0.70710678";
+            txtLinkwitzTargetQ.Visible = false;
+            // 
+            // lblLinkwitzTargetQ
+            // 
+            lblLinkwitzTargetQ.AutoSize = true;
+            lblLinkwitzTargetQ.Location = new System.Drawing.Point(397, 48);
+            lblLinkwitzTargetQ.Name = "lblLinkwitzTargetQ";
+            lblLinkwitzTargetQ.Size = new System.Drawing.Size(54, 15);
+            lblLinkwitzTargetQ.TabIndex = 314;
+            lblLinkwitzTargetQ.Text = "Target Q:";
+            lblLinkwitzTargetQ.Visible = false;
+            // 
+            // txtLinkwitzTargetFrequency
+            // 
+            txtLinkwitzTargetFrequency.Location = new System.Drawing.Point(318, 65);
+            txtLinkwitzTargetFrequency.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            txtLinkwitzTargetFrequency.Name = "txtLinkwitzTargetFrequency";
+            txtLinkwitzTargetFrequency.Size = new System.Drawing.Size(72, 23);
+            txtLinkwitzTargetFrequency.TabIndex = 315;
+            txtLinkwitzTargetFrequency.Text = "100";
+            txtLinkwitzTargetFrequency.Visible = false;
+            // 
+            // lblLinkwitzTargetFrequency
+            // 
+            lblLinkwitzTargetFrequency.AutoSize = true;
+            lblLinkwitzTargetFrequency.Location = new System.Drawing.Point(318, 48);
+            lblLinkwitzTargetFrequency.Name = "lblLinkwitzTargetFrequency";
+            lblLinkwitzTargetFrequency.Size = new System.Drawing.Size(68, 15);
+            lblLinkwitzTargetFrequency.TabIndex = 316;
+            lblLinkwitzTargetFrequency.Text = "Target Freq:";
+            lblLinkwitzTargetFrequency.Visible = false;
+            // 
             // txtSlope
             // 
-            txtSlope.Location = new System.Drawing.Point(265, 65);
+            txtSlope.Location = new System.Drawing.Point(239, 65);
             txtSlope.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             txtSlope.Name = "txtSlope";
             txtSlope.Size = new System.Drawing.Size(72, 23);
@@ -146,9 +194,9 @@
             // lblSlope
             // 
             lblSlope.AutoSize = true;
-            lblSlope.Location = new System.Drawing.Point(265, 48);
+            lblSlope.Location = new System.Drawing.Point(239, 48);
             lblSlope.Name = "lblSlope";
-            lblSlope.Size = new System.Drawing.Size(37, 15);
+            lblSlope.Size = new System.Drawing.Size(39, 15);
             lblSlope.TabIndex = 312;
             lblSlope.Text = "Slope:";
             lblSlope.Visible = false;
@@ -156,7 +204,7 @@
             // Apply_PEQ_BTN
             // 
             Apply_PEQ_BTN.Enabled = false;
-            Apply_PEQ_BTN.Location = new System.Drawing.Point(396, 38);
+            Apply_PEQ_BTN.Location = new System.Drawing.Point(321, 98);
             Apply_PEQ_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Apply_PEQ_BTN.Name = "Apply_PEQ_BTN";
             Apply_PEQ_BTN.Size = new System.Drawing.Size(72, 22);
@@ -189,7 +237,7 @@
             // 
             // txtQ
             // 
-            txtQ.Location = new System.Drawing.Point(178, 65);
+            txtQ.Location = new System.Drawing.Point(161, 65);
             txtQ.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             txtQ.Name = "txtQ";
             txtQ.Size = new System.Drawing.Size(72, 23);
@@ -199,7 +247,7 @@
             // label5
             // 
             label5.AutoSize = true;
-            label5.Location = new System.Drawing.Point(91, 48);
+            label5.Location = new System.Drawing.Point(83, 48);
             label5.Name = "label5";
             label5.Size = new System.Drawing.Size(34, 15);
             label5.TabIndex = 270;
@@ -207,7 +255,7 @@
             // 
             // txtG
             // 
-            txtG.Location = new System.Drawing.Point(91, 65);
+            txtG.Location = new System.Drawing.Point(83, 65);
             txtG.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             txtG.Name = "txtG";
             txtG.Size = new System.Drawing.Size(72, 23);
@@ -217,7 +265,7 @@
             // label3
             // 
             label3.AutoSize = true;
-            label3.Location = new System.Drawing.Point(178, 48);
+            label3.Location = new System.Drawing.Point(161, 48);
             label3.Name = "label3";
             label3.Size = new System.Drawing.Size(19, 15);
             label3.TabIndex = 271;
@@ -234,7 +282,7 @@
             // 
             // Add_PEQ_BTN
             // 
-            Add_PEQ_BTN.Location = new System.Drawing.Point(396, 87);
+            Add_PEQ_BTN.Location = new System.Drawing.Point(397, 98);
             Add_PEQ_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Add_PEQ_BTN.Name = "Add_PEQ_BTN";
             Add_PEQ_BTN.Size = new System.Drawing.Size(75, 22);
@@ -279,7 +327,7 @@
             // label2
             // 
             label2.AutoSize = true;
-            label2.Location = new System.Drawing.Point(239, 65);
+            label2.Location = new System.Drawing.Point(317, 29);
             label2.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             label2.Name = "label2";
             label2.Size = new System.Drawing.Size(29, 15);
@@ -289,7 +337,7 @@
             // label1
             // 
             label1.AutoSize = true;
-            label1.Location = new System.Drawing.Point(38, 66);
+            label1.Location = new System.Drawing.Point(116, 30);
             label1.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             label1.Name = "label1";
             label1.Size = new System.Drawing.Size(32, 15);
@@ -300,7 +348,7 @@
             // 
             LPF_CBO.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             LPF_CBO.FormattingEnabled = true;
-            LPF_CBO.Location = new System.Drawing.Point(273, 60);
+            LPF_CBO.Location = new System.Drawing.Point(351, 24);
             LPF_CBO.Name = "LPF_CBO";
             LPF_CBO.Size = new System.Drawing.Size(125, 23);
             LPF_CBO.TabIndex = 286;
@@ -309,14 +357,14 @@
             // 
             HPF_CBO.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             HPF_CBO.FormattingEnabled = true;
-            HPF_CBO.Location = new System.Drawing.Point(73, 61);
+            HPF_CBO.Location = new System.Drawing.Point(151, 25);
             HPF_CBO.Name = "HPF_CBO";
             HPF_CBO.Size = new System.Drawing.Size(125, 23);
             HPF_CBO.TabIndex = 285;
             // 
             // HPFFreq_TXT
             // 
-            HPFFreq_TXT.Location = new System.Drawing.Point(73, 87);
+            HPFFreq_TXT.Location = new System.Drawing.Point(151, 51);
             HPFFreq_TXT.Margin = new System.Windows.Forms.Padding(2);
             HPFFreq_TXT.Name = "HPFFreq_TXT";
             HPFFreq_TXT.Size = new System.Drawing.Size(125, 23);
@@ -326,7 +374,7 @@
             // label59
             // 
             label59.AutoSize = true;
-            label59.Location = new System.Drawing.Point(4, 91);
+            label59.Location = new System.Drawing.Point(82, 55);
             label59.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             label59.Name = "label59";
             label59.Size = new System.Drawing.Size(65, 15);
@@ -335,7 +383,7 @@
             // 
             // LPFFreq_TXT
             // 
-            LPFFreq_TXT.Location = new System.Drawing.Point(273, 85);
+            LPFFreq_TXT.Location = new System.Drawing.Point(351, 49);
             LPFFreq_TXT.Margin = new System.Windows.Forms.Padding(2);
             LPFFreq_TXT.Name = "LPFFreq_TXT";
             LPFFreq_TXT.Size = new System.Drawing.Size(125, 23);
@@ -345,7 +393,7 @@
             // label4
             // 
             label4.AutoSize = true;
-            label4.Location = new System.Drawing.Point(207, 90);
+            label4.Location = new System.Drawing.Point(285, 54);
             label4.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             label4.Name = "label4";
             label4.Size = new System.Drawing.Size(65, 15);
@@ -451,70 +499,70 @@
             // 
             // GPEQ_Chart
             // 
-            chartArea2.Name = "ChartArea1";
-            GPEQ_Chart.ChartAreas.Add(chartArea2);
+            chartArea1.Name = "ChartArea1";
+            GPEQ_Chart.ChartAreas.Add(chartArea1);
             GPEQ_Chart.Location = new System.Drawing.Point(5, 4);
             GPEQ_Chart.Margin = new System.Windows.Forms.Padding(1);
             GPEQ_Chart.Name = "GPEQ_Chart";
-            series3.ChartArea = "ChartArea1";
-            series3.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-            series3.Name = "Series1";
-            series4.ChartArea = "ChartArea1";
-            series4.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-            series4.Name = "Series2";
-            GPEQ_Chart.Series.Add(series3);
-            GPEQ_Chart.Series.Add(series4);
+            series1.ChartArea = "ChartArea1";
+            series1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
+            series1.Name = "Series1";
+            series2.ChartArea = "ChartArea1";
+            series2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
+            series2.Name = "Series2";
+            GPEQ_Chart.Series.Add(series1);
+            GPEQ_Chart.Series.Add(series2);
             GPEQ_Chart.Size = new System.Drawing.Size(1130, 340);
             GPEQ_Chart.TabIndex = 297;
             GPEQ_Chart.Text = "chart3";
-            title7.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Bold);
-            title7.Name = "Title";
-            title7.Text = "FFT";
-            title8.Alignment = System.Drawing.ContentAlignment.TopRight;
-            title8.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title8.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
-            title8.Name = "AxisX";
-            title8.Text = "Hz";
-            title9.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Left;
-            title9.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
-            title9.Name = "AxisY";
-            title9.Text = "dB";
-            title10.Alignment = System.Drawing.ContentAlignment.BottomLeft;
-            title10.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title10.IsDockedInsideChartArea = false;
-            title10.Name = "Max";
-            title10.Position.Auto = false;
-            title10.Position.Width = 87.22672F;
-            title10.Position.X = 5F;
-            title10.Position.Y = 96F;
-            title10.Text = "Max: 0 | -0";
-            title10.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
-            title11.Alignment = System.Drawing.ContentAlignment.BottomLeft;
-            title11.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title11.IsDockedInsideChartArea = false;
-            title11.Name = "Min";
-            title11.Position.Auto = false;
-            title11.Position.Width = 70F;
-            title11.Position.X = 30F;
-            title11.Position.Y = 96F;
-            title11.Text = "Min: 0 | -0";
-            title11.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
-            title12.Alignment = System.Drawing.ContentAlignment.BottomLeft;
-            title12.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title12.IsDockedInsideChartArea = false;
-            title12.Name = "Mouse";
-            title12.Position.Auto = false;
-            title12.Position.Width = 40F;
-            title12.Position.X = 60F;
-            title12.Position.Y = 96F;
-            title12.Text = "Mouse: 0 | -0";
-            title12.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
-            GPEQ_Chart.Titles.Add(title7);
-            GPEQ_Chart.Titles.Add(title8);
-            GPEQ_Chart.Titles.Add(title9);
-            GPEQ_Chart.Titles.Add(title10);
-            GPEQ_Chart.Titles.Add(title11);
-            GPEQ_Chart.Titles.Add(title12);
+            title1.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Bold);
+            title1.Name = "Title";
+            title1.Text = "FFT";
+            title2.Alignment = System.Drawing.ContentAlignment.TopRight;
+            title2.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title2.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
+            title2.Name = "AxisX";
+            title2.Text = "Hz";
+            title3.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Left;
+            title3.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
+            title3.Name = "AxisY";
+            title3.Text = "dB";
+            title4.Alignment = System.Drawing.ContentAlignment.BottomLeft;
+            title4.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title4.IsDockedInsideChartArea = false;
+            title4.Name = "Max";
+            title4.Position.Auto = false;
+            title4.Position.Width = 87.22672F;
+            title4.Position.X = 5F;
+            title4.Position.Y = 96F;
+            title4.Text = "Max: 0 | -0";
+            title4.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
+            title5.Alignment = System.Drawing.ContentAlignment.BottomLeft;
+            title5.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title5.IsDockedInsideChartArea = false;
+            title5.Name = "Min";
+            title5.Position.Auto = false;
+            title5.Position.Width = 70F;
+            title5.Position.X = 30F;
+            title5.Position.Y = 96F;
+            title5.Text = "Min: 0 | -0";
+            title5.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
+            title6.Alignment = System.Drawing.ContentAlignment.BottomLeft;
+            title6.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title6.IsDockedInsideChartArea = false;
+            title6.Name = "Mouse";
+            title6.Position.Auto = false;
+            title6.Position.Width = 40F;
+            title6.Position.X = 60F;
+            title6.Position.Y = 96F;
+            title6.Text = "Mouse: 0 | -0";
+            title6.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
+            GPEQ_Chart.Titles.Add(title1);
+            GPEQ_Chart.Titles.Add(title2);
+            GPEQ_Chart.Titles.Add(title3);
+            GPEQ_Chart.Titles.Add(title4);
+            GPEQ_Chart.Titles.Add(title5);
+            GPEQ_Chart.Titles.Add(title6);
             // 
             // mindB_TXT
             // 
@@ -618,7 +666,7 @@
             // Apply_HPFLPF_BTN
             // 
             Apply_HPFLPF_BTN.Enabled = false;
-            Apply_HPFLPF_BTN.Location = new System.Drawing.Point(404, 33);
+            Apply_HPFLPF_BTN.Location = new System.Drawing.Point(326, 86);
             Apply_HPFLPF_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Apply_HPFLPF_BTN.Name = "Apply_HPFLPF_BTN";
             Apply_HPFLPF_BTN.Size = new System.Drawing.Size(72, 22);
@@ -642,7 +690,7 @@
             groupBox3.Controls.Add(label2);
             groupBox3.Location = new System.Drawing.Point(337, 348);
             groupBox3.Name = "groupBox3";
-            groupBox3.Size = new System.Drawing.Size(484, 122);
+            groupBox3.Size = new System.Drawing.Size(484, 127);
             groupBox3.TabIndex = 308;
             groupBox3.TabStop = false;
             groupBox3.Text = "HPF LPF";
@@ -662,7 +710,7 @@
             // 
             // Add_HPFLPF_BTN
             // 
-            Add_HPFLPF_BTN.Location = new System.Drawing.Point(401, 96);
+            Add_HPFLPF_BTN.Location = new System.Drawing.Point(402, 86);
             Add_HPFLPF_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Add_HPFLPF_BTN.Name = "Add_HPFLPF_BTN";
             Add_HPFLPF_BTN.Size = new System.Drawing.Size(75, 22);
@@ -677,6 +725,7 @@
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             ClientSize = new System.Drawing.Size(1137, 632);
             ControlBox = false;
+            Controls.Add(groupBox1);
             Controls.Add(groupBox3);
             Controls.Add(groupBox2);
             Controls.Add(DiscardAndClose_BTN);
@@ -686,7 +735,6 @@
             Controls.Add(GPEQ_Chart);
             Controls.Add(Refresh_BTN);
             Controls.Add(DeleteFilter_BTN);
-            Controls.Add(groupBox1);
             Controls.Add(Filters_LSB);
             Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Name = "FormGPEQ";
@@ -706,6 +754,10 @@
         protected System.Windows.Forms.GroupBox groupBox1;
         protected System.Windows.Forms.ComboBox BiQuadType_CBO;
         protected System.Windows.Forms.Label lblBiQuadType;
+        protected System.Windows.Forms.TextBox txtLinkwitzTargetQ;
+        protected System.Windows.Forms.Label lblLinkwitzTargetQ;
+        protected System.Windows.Forms.TextBox txtLinkwitzTargetFrequency;
+        protected System.Windows.Forms.Label lblLinkwitzTargetFrequency;
         protected System.Windows.Forms.TextBox txtSlope;
         protected System.Windows.Forms.Label lblSlope;
         protected System.Windows.Forms.CheckBox PEQEnabled_CHK;

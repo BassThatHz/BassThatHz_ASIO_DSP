@@ -116,7 +116,15 @@ public partial class FormGPEQ : Form
 
         if (input is BiQuadFilter Biquad)
         {
-            ReturnValue += " " + Biquad.BiQuadFilterType + " G: " + Biquad.Gain + " Q: " + Biquad.Q + " Hz: " + Biquad.Frequency;
+            if (Biquad.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.LT)
+            {
+                ReturnValue += " LT Source: " + Biquad.LinkwitzSourceFrequency + " Hz / Q " + Biquad.LinkwitzSourceQ +
+                    " Target: " + Biquad.LinkwitzTargetFrequency + " Hz / Q " + Biquad.LinkwitzTargetQ;
+            }
+            else
+            {
+                ReturnValue += " " + Biquad.BiQuadFilterType + " G: " + Biquad.Gain + " Q: " + Biquad.Q + " Hz: " + Biquad.Frequency;
+            }
             if (Biquad.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.LS ||
                 Biquad.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.HS)
                 ReturnValue += " Slope: " + Biquad.Slope;
@@ -216,11 +224,16 @@ public partial class FormGPEQ : Form
                 {
                     if (TempFilter is BiQuadFilter BiquadFilter)
                     {
-                        this.txtF.Text = BiquadFilter.Frequency.ToString();
-                        this.txtQ.Text = BiquadFilter.Q.ToString();
+                        bool IsLinkwitz = BiquadFilter.BiQuadFilterType == BiQuadFilter.BiQuadFilterTypes.LT;
+                        this.txtF.Text = (IsLinkwitz ? BiquadFilter.LinkwitzSourceFrequency : BiquadFilter.Frequency).ToString();
+                        this.txtQ.Text = (IsLinkwitz ? BiquadFilter.LinkwitzSourceQ : BiquadFilter.Q).ToString();
                         this.txtG.Text = BiquadFilter.Gain.ToString();
                         this.BiQuadType_CBO.SelectedItem = BiquadFilter.BiQuadFilterType;
                         this.txtSlope.Text = BiquadFilter.Slope.ToString();
+                        this.txtLinkwitzTargetFrequency.Text =
+                            (IsLinkwitz ? BiquadFilter.LinkwitzTargetFrequency : BiquadFilter.Frequency).ToString();
+                        this.txtLinkwitzTargetQ.Text =
+                            (IsLinkwitz ? BiquadFilter.LinkwitzTargetQ : BiquadFilter.Q).ToString();
                         this.UpdateSlopeEditor();
 
                         this.PEQEnabled_CHK.Checked = BiquadFilter.FilterEnabled;
@@ -581,7 +594,8 @@ public partial class FormGPEQ : Form
                 throw new ArgumentOutOfRangeException(nameof(this.txtF),
                     "Filter frequency must be greater than 0 Hz and below the Nyquist frequency.");
 
-            if (!IsFinite(Gain))
+            bool IsLinkwitzTransform = FilterType == BiQuadFilter.BiQuadFilterTypes.LT;
+            if (!IsLinkwitzTransform && !IsFinite(Gain))
                 throw new ArgumentOutOfRangeException(nameof(this.txtG), "Gain must be a finite number.");
 
             // Q is normalized above instead of throwing, including for filter types that
@@ -622,6 +636,17 @@ public partial class FormGPEQ : Form
                 case BiQuadFilter.BiQuadFilterTypes.Inv:
                     Temp_Biquad.PhaseInvertFilter(SampleRate, Freq, Q);
                     break;
+                case BiQuadFilter.BiQuadFilterTypes.LT:
+                    if (!double.TryParse(this.txtLinkwitzTargetFrequency.Text, out var TargetFreq) ||
+                        !IsFinite(TargetFreq) || TargetFreq <= 0 || TargetFreq >= SampleRate / 2.0)
+                        throw new ArgumentOutOfRangeException(nameof(this.txtLinkwitzTargetFrequency),
+                            "Target frequency must be greater than 0 Hz and below the Nyquist frequency.");
+                    if (!double.TryParse(this.txtLinkwitzTargetQ.Text, out var TargetQ) ||
+                        !IsFinite(TargetQ) || TargetQ <= 0)
+                        throw new ArgumentOutOfRangeException(nameof(this.txtLinkwitzTargetQ),
+                            "Target Q must be finite and greater than 0.");
+                    Temp_Biquad.LinkwitzTransform(SampleRate, Freq, Q, TargetFreq, TargetQ);
+                    break;
                 default:
                     throw new NotSupportedException($"Unsupported biquad filter type: {FilterType}");
             }
@@ -658,17 +683,36 @@ public partial class FormGPEQ : Form
 
     protected void UpdateSlopeEditor()
     {
-        bool IsShelf = this.BiQuadType_CBO.SelectedItem is BiQuadFilter.BiQuadFilterTypes FilterType &&
-            (FilterType == BiQuadFilter.BiQuadFilterTypes.LS || FilterType == BiQuadFilter.BiQuadFilterTypes.HS);
+        BiQuadFilter.BiQuadFilterTypes? SelectedType =
+            this.BiQuadType_CBO.SelectedItem is BiQuadFilter.BiQuadFilterTypes FilterType ? FilterType : null;
+        bool IsShelf = SelectedType == BiQuadFilter.BiQuadFilterTypes.LS ||
+            SelectedType == BiQuadFilter.BiQuadFilterTypes.HS;
+        bool IsLinkwitz = SelectedType == BiQuadFilter.BiQuadFilterTypes.LT;
 
         this.lblSlope.Visible = IsShelf;
         this.txtSlope.Visible = IsShelf;
         this.txtSlope.Enabled = IsShelf;
+        this.label5.Visible = !IsLinkwitz;
+        this.txtG.Visible = !IsLinkwitz;
+        this.lblLinkwitzTargetFrequency.Visible = IsLinkwitz;
+        this.txtLinkwitzTargetFrequency.Visible = IsLinkwitz;
+        this.lblLinkwitzTargetQ.Visible = IsLinkwitz;
+        this.txtLinkwitzTargetQ.Visible = IsLinkwitz;
+        this.label6.Text = IsLinkwitz ? "Source Freq:" : "Frequency:";
+        this.label3.Text = IsLinkwitz ? "Source Q:" : "Q:";
 
         // A non-shelf biquad has no meaningful shelf slope and normally stores zero. If the user
         // changes its type to LS/HS, present a usable default instead of carrying that zero over.
         if (IsShelf && (!double.TryParse(this.txtSlope.Text, out var Slope) || !IsValidShelfSlope(Slope)))
             this.txtSlope.Text = "1";
+
+        if (IsLinkwitz)
+        {
+            if (string.IsNullOrWhiteSpace(this.txtLinkwitzTargetFrequency.Text))
+                this.txtLinkwitzTargetFrequency.Text = this.txtF.Text;
+            if (string.IsNullOrWhiteSpace(this.txtLinkwitzTargetQ.Text))
+                this.txtLinkwitzTargetQ.Text = this.txtQ.Text;
+        }
     }
 
     private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
@@ -883,6 +927,10 @@ public partial class FormGPEQ : Form
                 BiQuadFilterType = BiQuadFilter.BiQuadFilterType,
                 FilterType = BiQuadFilter.FilterType,
                 Frequency = BiQuadFilter.Frequency,
+                LinkwitzSourceFrequency = BiQuadFilter.LinkwitzSourceFrequency,
+                LinkwitzSourceQ = BiQuadFilter.LinkwitzSourceQ,
+                LinkwitzTargetFrequency = BiQuadFilter.LinkwitzTargetFrequency,
+                LinkwitzTargetQ = BiQuadFilter.LinkwitzTargetQ,
                 Gain = BiQuadFilter.Gain,
                 Q = BiQuadFilter.Q,
                 Slope = BiQuadFilter.Slope,
