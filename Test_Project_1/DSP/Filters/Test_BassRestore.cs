@@ -155,6 +155,36 @@ public class Test_BassRestore
     }
 
     [TestMethod]
+    public void LowerCorrectionFrequency_DisablesLowerShelvesAndBoundsPeqFrequencies()
+    {
+        const double lowerFrequencyHz = 40.0;
+        var filter = new BassRestore
+        {
+            SelectedHouseCurve = BassRestore.HouseCurve.BassBoost24dB,
+            LowerCorrectionFrequencyHz = lowerFrequencyHz,
+            UpperCorrectionFrequencyHz = 200.0,
+            PollingIntervalSeconds = 0.1
+        };
+        filter.ResetSampleRate(48000);
+
+        var random = new Random(42);
+        var input = new double[32768];
+        for (int i = 0; i < input.Length; i++)
+            input[i] = (random.NextDouble() - 0.5) * 0.2;
+
+        filter.Transform(input, new DSP_Stream());
+
+        var lowerShelves = filter.ActiveCorrections
+            .Where(item => item.Type == "DEQ LS" && item.FrequencyHz < lowerFrequencyHz);
+        Assert.IsTrue(lowerShelves.Any());
+        Assert.IsTrue(lowerShelves.All(item => item.GainDb == 0.0));
+
+        var peqCorrections = filter.ActiveCorrections
+            .Where(item => item.Type == "DEQ PEQ");
+        Assert.IsTrue(peqCorrections.All(item => item.FrequencyHz >= lowerFrequencyHz));
+    }
+
+    [TestMethod]
     public void PeakingEqGainUpdate_DoesNotAddBroadbandOffset()
     {
         var peq = new BiQuadFilter();

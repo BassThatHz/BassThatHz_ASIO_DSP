@@ -550,6 +550,10 @@ public class BassRestore : IFilter
         Array.Clear(_filterResponseBasis);
         for (int filter = 0; filter < basisFilters.Length; filter++)
         {
+            if (filter < LowShelfCount &&
+                IsLowShelfBelowLowerBound(filter, lower, upper))
+                continue;
+
             for (int band = 0; band < BandCount; band++)
             {
                 _filterResponseBasis[filter, band] =
@@ -699,8 +703,21 @@ public class BassRestore : IFilter
         if (maximumCorrection > blockHeadroomDb && maximumCorrection > 0.0)
             blockBoostScale = blockHeadroomDb / maximumCorrection;
 
+        double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
+        double upper = Math.Clamp(
+            UpperCorrectionFrequencyHz,
+            lower + 0.1,
+            _sampleRate * 0.49);
         for (int i = 0; i < _correctionTargets.Length; i++)
         {
+            if (i < LowShelfCount &&
+                IsLowShelfBelowLowerBound(i, lower, upper))
+            {
+                _correctionTargets[i] = 0.0;
+                _appliedCorrections[i] = 0.0;
+                continue;
+            }
+
             double target = _correctionTargets[i];
             if (!AllowCutting)
                 target = Math.Max(0.0, target);
@@ -718,11 +735,6 @@ public class BassRestore : IFilter
         }
 
         ApplyCorrectionsWithHeadroom(blockHeadroomDb);
-        double lower = Math.Clamp(LowerCorrectionFrequencyHz, 1.0, _sampleRate * 0.49);
-        double upper = Math.Clamp(
-            UpperCorrectionFrequencyHz,
-            lower + 0.1,
-            _sampleRate * 0.49);
 
         for (int i = 0; i < _lowShelves.Length; i++)
         {
@@ -879,6 +891,11 @@ public class BassRestore : IFilter
             1 => 20.0,
             _ => upper
         };
+    }
+
+    private bool IsLowShelfBelowLowerBound(int index, double lower, double upper)
+    {
+        return GetLowShelfFrequency(index, upper) <= lower;
     }
 
     private bool UsesBassBoostHouseCurve()
