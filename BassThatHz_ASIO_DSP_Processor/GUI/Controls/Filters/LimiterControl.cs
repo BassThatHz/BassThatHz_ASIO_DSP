@@ -201,9 +201,9 @@ public partial class LimiterControl : UserControl, IFilterControl
         if (input is Limiter limiter)
         {
             this.Filter = limiter;
-            this.Limit.Volume = (double)limiter.MaxValue;
             this.Threshold.Volume = (double)limiter.Threshold;
-
+            this.Limit.Volume = (double)limiter.MaxValue;
+            
             this.chk_PeakHoldAttack.Checked = this.Filter.PeakHoldAttackEnabled;
             this.mask_Attack.Text = this.Filter.PeakHoldAttack.ToString();
 
