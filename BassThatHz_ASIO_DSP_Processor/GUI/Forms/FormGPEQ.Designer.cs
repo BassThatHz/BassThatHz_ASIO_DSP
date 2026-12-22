@@ -28,15 +28,15 @@
         /// </summary>
         protected void InitializeComponent()
         {
-            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea1 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
-            System.Windows.Forms.DataVisualization.Charting.Series series1 = new System.Windows.Forms.DataVisualization.Charting.Series();
-            System.Windows.Forms.DataVisualization.Charting.Series series2 = new System.Windows.Forms.DataVisualization.Charting.Series();
-            System.Windows.Forms.DataVisualization.Charting.Title title1 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title2 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title3 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title4 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title5 = new System.Windows.Forms.DataVisualization.Charting.Title();
-            System.Windows.Forms.DataVisualization.Charting.Title title6 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea2 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
+            System.Windows.Forms.DataVisualization.Charting.Series series3 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.Series series4 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.Title title7 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title8 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title9 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title10 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title11 = new System.Windows.Forms.DataVisualization.Charting.Title();
+            System.Windows.Forms.DataVisualization.Charting.Title title12 = new System.Windows.Forms.DataVisualization.Charting.Title();
             groupBox1 = new System.Windows.Forms.GroupBox();
             BiQuadType_CBO = new System.Windows.Forms.ComboBox();
             lblBiQuadType = new System.Windows.Forms.Label();
@@ -88,6 +88,10 @@
             groupBox3 = new System.Windows.Forms.GroupBox();
             HPF_LPF_Enabled_CHK = new System.Windows.Forms.CheckBox();
             Add_HPFLPF_BTN = new System.Windows.Forms.Button();
+            REW_ID_LBL = new System.Windows.Forms.Label();
+            REW_ID_TXT = new System.Windows.Forms.TextBox();
+            ImportFromREW_BTN = new System.Windows.Forms.Button();
+            ExportToREW_BTN = new System.Windows.Forms.Button();
             groupBox1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)GPEQ_Chart).BeginInit();
             groupBox2.SuspendLayout();
@@ -293,7 +297,7 @@
             // 
             // MoveFilterDown_BTN
             // 
-            MoveFilterDown_BTN.Location = new System.Drawing.Point(249, 606);
+            MoveFilterDown_BTN.Location = new System.Drawing.Point(249, 582);
             MoveFilterDown_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             MoveFilterDown_BTN.Name = "MoveFilterDown_BTN";
             MoveFilterDown_BTN.Size = new System.Drawing.Size(83, 22);
@@ -304,7 +308,7 @@
             // 
             // MoveFilterUp_BTN
             // 
-            MoveFilterUp_BTN.Location = new System.Drawing.Point(249, 582);
+            MoveFilterUp_BTN.Location = new System.Drawing.Point(162, 582);
             MoveFilterUp_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             MoveFilterUp_BTN.Name = "MoveFilterUp_BTN";
             MoveFilterUp_BTN.Size = new System.Drawing.Size(83, 22);
@@ -499,70 +503,70 @@
             // 
             // GPEQ_Chart
             // 
-            chartArea1.Name = "ChartArea1";
-            GPEQ_Chart.ChartAreas.Add(chartArea1);
+            chartArea2.Name = "ChartArea1";
+            GPEQ_Chart.ChartAreas.Add(chartArea2);
             GPEQ_Chart.Location = new System.Drawing.Point(5, 4);
             GPEQ_Chart.Margin = new System.Windows.Forms.Padding(1);
             GPEQ_Chart.Name = "GPEQ_Chart";
-            series1.ChartArea = "ChartArea1";
-            series1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-            series1.Name = "Series1";
-            series2.ChartArea = "ChartArea1";
-            series2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-            series2.Name = "Series2";
-            GPEQ_Chart.Series.Add(series1);
-            GPEQ_Chart.Series.Add(series2);
+            series3.ChartArea = "ChartArea1";
+            series3.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
+            series3.Name = "Series1";
+            series4.ChartArea = "ChartArea1";
+            series4.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
+            series4.Name = "Series2";
+            GPEQ_Chart.Series.Add(series3);
+            GPEQ_Chart.Series.Add(series4);
             GPEQ_Chart.Size = new System.Drawing.Size(1130, 340);
             GPEQ_Chart.TabIndex = 297;
             GPEQ_Chart.Text = "chart3";
-            title1.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Bold);
-            title1.Name = "Title";
-            title1.Text = "FFT";
-            title2.Alignment = System.Drawing.ContentAlignment.TopRight;
-            title2.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title2.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
-            title2.Name = "AxisX";
-            title2.Text = "Hz";
-            title3.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Left;
-            title3.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
-            title3.Name = "AxisY";
-            title3.Text = "dB";
-            title4.Alignment = System.Drawing.ContentAlignment.BottomLeft;
-            title4.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title4.IsDockedInsideChartArea = false;
-            title4.Name = "Max";
-            title4.Position.Auto = false;
-            title4.Position.Width = 87.22672F;
-            title4.Position.X = 5F;
-            title4.Position.Y = 96F;
-            title4.Text = "Max: 0 | -0";
-            title4.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
-            title5.Alignment = System.Drawing.ContentAlignment.BottomLeft;
-            title5.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title5.IsDockedInsideChartArea = false;
-            title5.Name = "Min";
-            title5.Position.Auto = false;
-            title5.Position.Width = 70F;
-            title5.Position.X = 30F;
-            title5.Position.Y = 96F;
-            title5.Text = "Min: 0 | -0";
-            title5.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
-            title6.Alignment = System.Drawing.ContentAlignment.BottomLeft;
-            title6.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
-            title6.IsDockedInsideChartArea = false;
-            title6.Name = "Mouse";
-            title6.Position.Auto = false;
-            title6.Position.Width = 40F;
-            title6.Position.X = 60F;
-            title6.Position.Y = 96F;
-            title6.Text = "Mouse: 0 | -0";
-            title6.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
-            GPEQ_Chart.Titles.Add(title1);
-            GPEQ_Chart.Titles.Add(title2);
-            GPEQ_Chart.Titles.Add(title3);
-            GPEQ_Chart.Titles.Add(title4);
-            GPEQ_Chart.Titles.Add(title5);
-            GPEQ_Chart.Titles.Add(title6);
+            title7.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Bold);
+            title7.Name = "Title";
+            title7.Text = "FFT";
+            title8.Alignment = System.Drawing.ContentAlignment.TopRight;
+            title8.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title8.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
+            title8.Name = "AxisX";
+            title8.Text = "Hz";
+            title9.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Left;
+            title9.Font = new System.Drawing.Font("Microsoft Sans Serif", 10.2F);
+            title9.Name = "AxisY";
+            title9.Text = "dB";
+            title10.Alignment = System.Drawing.ContentAlignment.BottomLeft;
+            title10.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title10.IsDockedInsideChartArea = false;
+            title10.Name = "Max";
+            title10.Position.Auto = false;
+            title10.Position.Width = 87.22672F;
+            title10.Position.X = 5F;
+            title10.Position.Y = 96F;
+            title10.Text = "Max: 0 | -0";
+            title10.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
+            title11.Alignment = System.Drawing.ContentAlignment.BottomLeft;
+            title11.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title11.IsDockedInsideChartArea = false;
+            title11.Name = "Min";
+            title11.Position.Auto = false;
+            title11.Position.Width = 70F;
+            title11.Position.X = 30F;
+            title11.Position.Y = 96F;
+            title11.Text = "Min: 0 | -0";
+            title11.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
+            title12.Alignment = System.Drawing.ContentAlignment.BottomLeft;
+            title12.Docking = System.Windows.Forms.DataVisualization.Charting.Docking.Bottom;
+            title12.IsDockedInsideChartArea = false;
+            title12.Name = "Mouse";
+            title12.Position.Auto = false;
+            title12.Position.Width = 40F;
+            title12.Position.X = 60F;
+            title12.Position.Y = 96F;
+            title12.Text = "Mouse: 0 | -0";
+            title12.TextOrientation = System.Windows.Forms.DataVisualization.Charting.TextOrientation.Horizontal;
+            GPEQ_Chart.Titles.Add(title7);
+            GPEQ_Chart.Titles.Add(title8);
+            GPEQ_Chart.Titles.Add(title9);
+            GPEQ_Chart.Titles.Add(title10);
+            GPEQ_Chart.Titles.Add(title11);
+            GPEQ_Chart.Titles.Add(title12);
             // 
             // mindB_TXT
             // 
@@ -719,11 +723,48 @@
             Add_HPFLPF_BTN.UseVisualStyleBackColor = true;
             Add_HPFLPF_BTN.Click += Add_HPFLPF_BTN_Click;
             // 
+            // REW_ID_LBL
+            // 
+            REW_ID_LBL.AutoSize = true;
+            REW_ID_LBL.Location = new System.Drawing.Point(12, 614);
+            REW_ID_LBL.Name = "REW_ID_LBL";
+            REW_ID_LBL.Size = new System.Drawing.Size(48, 15);
+            REW_ID_LBL.TabIndex = 309;
+            REW_ID_LBL.Text = "REW ID:";
+            // 
+            // REW_ID_TXT
+            // 
+            REW_ID_TXT.Location = new System.Drawing.Point(65, 611);
+            REW_ID_TXT.Name = "REW_ID_TXT";
+            REW_ID_TXT.Size = new System.Drawing.Size(42, 23);
+            REW_ID_TXT.TabIndex = 310;
+            REW_ID_TXT.Text = "1";
+            // 
+            // ImportFromREW_BTN
+            // 
+            ImportFromREW_BTN.Location = new System.Drawing.Point(113, 611);
+            ImportFromREW_BTN.Name = "ImportFromREW_BTN";
+            ImportFromREW_BTN.Size = new System.Drawing.Size(114, 23);
+            ImportFromREW_BTN.TabIndex = 311;
+            ImportFromREW_BTN.Text = "Import from REW";
+            ImportFromREW_BTN.UseVisualStyleBackColor = true;
+            ImportFromREW_BTN.Click += ImportFromREW_BTN_Click;
+            // 
+            // ExportToREW_BTN
+            // 
+            ExportToREW_BTN.Location = new System.Drawing.Point(233, 611);
+            ExportToREW_BTN.Name = "ExportToREW_BTN";
+            ExportToREW_BTN.Size = new System.Drawing.Size(99, 23);
+            ExportToREW_BTN.TabIndex = 312;
+            ExportToREW_BTN.Text = "Export to REW";
+            ExportToREW_BTN.UseVisualStyleBackColor = true;
+            ExportToREW_BTN.Click += ExportToREW_BTN_Click;
+            // 
             // FormGPEQ
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            ClientSize = new System.Drawing.Size(1137, 632);
+            ClientSize = new System.Drawing.Size(1137, 641);
             ControlBox = false;
             Controls.Add(groupBox1);
             Controls.Add(groupBox3);
@@ -735,6 +776,10 @@
             Controls.Add(GPEQ_Chart);
             Controls.Add(Refresh_BTN);
             Controls.Add(DeleteFilter_BTN);
+            Controls.Add(REW_ID_LBL);
+            Controls.Add(REW_ID_TXT);
+            Controls.Add(ImportFromREW_BTN);
+            Controls.Add(ExportToREW_BTN);
             Controls.Add(Filters_LSB);
             Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Name = "FormGPEQ";
@@ -747,6 +792,7 @@
             groupBox3.ResumeLayout(false);
             groupBox3.PerformLayout();
             ResumeLayout(false);
+            PerformLayout();
         }
 
         #endregion
@@ -802,5 +848,9 @@
         protected System.Windows.Forms.Button Add_HPFLPF_BTN;
         protected System.Windows.Forms.CheckBox HPF_LPF_Enabled_CHK;
         protected System.Windows.Forms.ComboBox FFTSize_CBO;
+        protected System.Windows.Forms.Label REW_ID_LBL;
+        protected System.Windows.Forms.TextBox REW_ID_TXT;
+        protected System.Windows.Forms.Button ImportFromREW_BTN;
+        protected System.Windows.Forms.Button ExportToREW_BTN;
     }
 }
