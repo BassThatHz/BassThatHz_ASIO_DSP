@@ -88,6 +88,10 @@
             groupBox3 = new System.Windows.Forms.GroupBox();
             HPF_LPF_Enabled_CHK = new System.Windows.Forms.CheckBox();
             Add_HPFLPF_BTN = new System.Windows.Forms.Button();
+            REW_ID_LBL = new System.Windows.Forms.Label();
+            REW_ID_TXT = new System.Windows.Forms.TextBox();
+            ImportFromREW_BTN = new System.Windows.Forms.Button();
+            ExportToREW_BTN = new System.Windows.Forms.Button();
             groupBox1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)GPEQ_Chart).BeginInit();
             groupBox2.SuspendLayout();
@@ -293,7 +297,7 @@
             // 
             // MoveFilterDown_BTN
             // 
-            MoveFilterDown_BTN.Location = new System.Drawing.Point(249, 606);
+            MoveFilterDown_BTN.Location = new System.Drawing.Point(185, 582);
             MoveFilterDown_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             MoveFilterDown_BTN.Name = "MoveFilterDown_BTN";
             MoveFilterDown_BTN.Size = new System.Drawing.Size(83, 22);
@@ -304,7 +308,7 @@
             // 
             // MoveFilterUp_BTN
             // 
-            MoveFilterUp_BTN.Location = new System.Drawing.Point(249, 582);
+            MoveFilterUp_BTN.Location = new System.Drawing.Point(98, 582);
             MoveFilterUp_BTN.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             MoveFilterUp_BTN.Name = "MoveFilterUp_BTN";
             MoveFilterUp_BTN.Size = new System.Drawing.Size(83, 22);
@@ -323,7 +327,44 @@
             DeleteFilter_BTN.Text = "Delete";
             DeleteFilter_BTN.UseVisualStyleBackColor = true;
             DeleteFilter_BTN.Click += DeleteFilter_BTN_Click;
-            // 
+            //
+            // REW_ID_LBL
+            //
+            REW_ID_LBL.AutoSize = true;
+            REW_ID_LBL.Location = new System.Drawing.Point(11, 610);
+            REW_ID_LBL.Name = "REW_ID_LBL";
+            REW_ID_LBL.Size = new System.Drawing.Size(44, 15);
+            REW_ID_LBL.TabIndex = 309;
+            REW_ID_LBL.Text = "REW ID:";
+            //
+            // REW_ID_TXT
+            //
+            REW_ID_TXT.Location = new System.Drawing.Point(58, 606);
+            REW_ID_TXT.Name = "REW_ID_TXT";
+            REW_ID_TXT.Size = new System.Drawing.Size(42, 23);
+            REW_ID_TXT.TabIndex = 310;
+            REW_ID_TXT.Text = "1";
+            //
+            // ImportFromREW_BTN
+            //
+            ImportFromREW_BTN.Location = new System.Drawing.Point(104, 606);
+            ImportFromREW_BTN.Name = "ImportFromREW_BTN";
+            ImportFromREW_BTN.Size = new System.Drawing.Size(105, 23);
+            ImportFromREW_BTN.TabIndex = 311;
+            ImportFromREW_BTN.Text = "Import from REW";
+            ImportFromREW_BTN.UseVisualStyleBackColor = true;
+            ImportFromREW_BTN.Click += ImportFromREW_BTN_Click;
+            //
+            // ExportToREW_BTN
+            //
+            ExportToREW_BTN.Location = new System.Drawing.Point(213, 606);
+            ExportToREW_BTN.Name = "ExportToREW_BTN";
+            ExportToREW_BTN.Size = new System.Drawing.Size(119, 23);
+            ExportToREW_BTN.TabIndex = 312;
+            ExportToREW_BTN.Text = "Export to REW";
+            ExportToREW_BTN.UseVisualStyleBackColor = true;
+            ExportToREW_BTN.Click += ExportToREW_BTN_Click;
+            //
             // label2
             // 
             label2.AutoSize = true;
@@ -735,6 +776,10 @@
             Controls.Add(GPEQ_Chart);
             Controls.Add(Refresh_BTN);
             Controls.Add(DeleteFilter_BTN);
+            Controls.Add(REW_ID_LBL);
+            Controls.Add(REW_ID_TXT);
+            Controls.Add(ImportFromREW_BTN);
+            Controls.Add(ExportToREW_BTN);
             Controls.Add(Filters_LSB);
             Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
             Name = "FormGPEQ";
@@ -802,5 +847,9 @@
         protected System.Windows.Forms.Button Add_HPFLPF_BTN;
         protected System.Windows.Forms.CheckBox HPF_LPF_Enabled_CHK;
         protected System.Windows.Forms.ComboBox FFTSize_CBO;
+        protected System.Windows.Forms.Label REW_ID_LBL;
+        protected System.Windows.Forms.TextBox REW_ID_TXT;
+        protected System.Windows.Forms.Button ImportFromREW_BTN;
+        protected System.Windows.Forms.Button ExportToREW_BTN;
     }
 }

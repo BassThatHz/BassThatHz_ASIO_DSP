@@ -12,6 +12,8 @@ using System.ComponentModel;
 using System.Linq;
 using System.Numerics;
 using System.Text;
+using System.Threading.Tasks;
+using REW_API;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
 #endregion
@@ -44,6 +46,7 @@ public partial class FormGPEQ : Form
     protected List<IFilter>? ParentFilters;
 
     protected List<IFilter> Filters = new();
+    private readonly REW_API REW_API = new();
     // Cached chart/series references to avoid repeated name lookups and allocations
     private ChartArea? _chartArea0;
     private Series? _seriesMag;
@@ -415,9 +418,186 @@ public partial class FormGPEQ : Form
             this.Error(ex);
         }
     }
+
+    protected async void ImportFromREW_BTN_Click(object sender, EventArgs e)
+    {
+        try
+        {
+            await this.ImportFromREW_API();
+        }
+        catch (Exception ex)
+        {
+            Debug.ShowMessage("Error importing from REW: " + ex.Message, "REW API error");
+        }
+    }
+
+    protected async void ExportToREW_BTN_Click(object sender, EventArgs e)
+    {
+        try
+        {
+            await this.ExportToREW_API();
+        }
+        catch (Exception ex)
+        {
+            Debug.ShowMessage("Error exporting to REW: " + ex.Message, "REW API error");
+        }
+    }
     #endregion
 
     #region Protected Functions
+
+    protected async Task ImportFromREW_API()
+    {
+        string hostname = Program.DSP_Info.REW_API_Host;
+        string port = Program.DSP_Info.REW_API_Port.ToString();
+        if (string.IsNullOrEmpty(hostname) || string.IsNullOrEmpty(port))
+            return;
+
+        string rewId = this.REW_ID_TXT.Text;
+        var targetSettings = await this.REW_API.GetTargetSettingsFromREW_API(rewId, hostname, port);
+        var rewFilters = await this.REW_API.GetFiltersFromREW_API(rewId, hostname, port);
+
+        var importedFilters = new List<IFilter>();
+        if (rewFilters != null)
+        {
+            foreach (var rewFilter in rewFilters)
+            {
+                if (rewFilter != null && !string.IsNullOrWhiteSpace(rewFilter.type) &&
+                    !string.Equals(rewFilter.type, "None", StringComparison.OrdinalIgnoreCase))
+                    importedFilters.Add(this.CreateBiquadFilterFromREW(rewFilter));
+            }
+        }
+
+        if (targetSettings != null)
+            importedFilters.Add(this.CreateCrossoverFromREW(targetSettings));
+
+        foreach (var filter in importedFilters)
+            filter.ApplySettings();
+
+        this.Filters.AddRange(importedFilters);
+        this.DisplayFilters();
+        if (this.Filters_LSB.Items.Count > 0)
+            this.Filters_LSB.SelectedIndex = this.Filters_LSB.Items.Count - 1;
+        this.DisplayMagnitudeResponse();
+    }
+
+    protected async Task ExportToREW_API()
+    {
+        string hostname = Program.DSP_Info.REW_API_Host;
+        string port = Program.DSP_Info.REW_API_Port.ToString();
+        if (string.IsNullOrEmpty(hostname) || string.IsNullOrEmpty(port))
+            return;
+
+        var targetSettings = new REW_API.REW_TargetSettings();
+        var rewFilters = new List<REW_API.REW_Filter>();
+        int index = 0;
+        foreach (var filter in this.Filters)
+        {
+            if (filter is BiQuadFilter biquad)
+            {
+                rewFilters.Add(this.CreateREWFilter(biquad, ++index));
+            }
+            else if (filter is Basic_HPF_LPF crossover)
+            {
+                targetSettings.highPassCutoffHz = Convert.ToInt32(crossover.HPFFreq);
+                targetSettings.lowPassCutoffHz = Convert.ToInt32(crossover.LPFFreq);
+                targetSettings.highPassCrossoverType = this.REW_API.FilterOrderToREW(crossover.HPFFilter);
+                targetSettings.lowPassCrossoverType = this.REW_API.FilterOrderToREW(crossover.LPFFilter);
+                targetSettings.shape = crossover.FilterEnabled ? "Driver" : "None";
+            }
+        }
+
+        await this.REW_API.PostToREW_API(this.REW_ID_TXT.Text, hostname, port, targetSettings, rewFilters);
+    }
+
+    protected BiQuadFilter CreateBiquadFilterFromREW(REW_API.REW_Filter rewFilter)
+    {
+        var filterType = this.REW_API.REW_To_FilterType(rewFilter.type);
+        double sampleRate = Program.DSP_Info.InSampleRate;
+        double frequency = rewFilter.frequency;
+        double q = rewFilter.q ?? 0.7071067811865476;
+        double gain = rewFilter.gaindB ?? 0.0;
+
+        if (!IsFinite(sampleRate) || sampleRate <= 0 ||
+            !IsFinite(frequency) || frequency <= 0 || frequency >= sampleRate / 2.0)
+            throw new ArgumentOutOfRangeException(nameof(rewFilter), "REW filter frequency must be below Nyquist and greater than 0 Hz.");
+        if (!IsFinite(q))
+            throw new ArgumentOutOfRangeException(nameof(rewFilter), "REW filter Q must be finite.");
+        if (!IsFinite(gain))
+            throw new ArgumentOutOfRangeException(nameof(rewFilter), "REW filter gain must be finite.");
+        q = Math.Max(0.001d, q);
+
+        var biquad = new BiQuadFilter
+        {
+            FilterType = filterType,
+            FilterEnabled = rewFilter.enabled
+        };
+
+        switch (filterType)
+        {
+            case FilterTypes.PEQ:
+                biquad.PeakingEQ(sampleRate, frequency, q, gain);
+                break;
+            case FilterTypes.Adv_High_Pass:
+                biquad.HighPassFilter(sampleRate, frequency, q);
+                break;
+            case FilterTypes.Adv_Low_Pass:
+                biquad.LowPassFilter(sampleRate, frequency, q);
+                break;
+            case FilterTypes.Low_Shelf:
+                biquad.LowShelf(sampleRate, frequency, 1.0, gain);
+                break;
+            case FilterTypes.High_Shelf:
+                biquad.HighShelf(sampleRate, frequency, 1.0, gain);
+                break;
+            case FilterTypes.Notch:
+                biquad.NotchFilter(sampleRate, frequency, q);
+                break;
+            case FilterTypes.All_Pass:
+                biquad.AllPassFilter(sampleRate, frequency, q);
+                break;
+            default:
+                throw new NotSupportedException($"REW filter type '{rewFilter.type}' is not supported by GPEQ.");
+        }
+
+        biquad.Frequency = frequency;
+        biquad.Q = q;
+        biquad.Gain = gain;
+        return biquad;
+    }
+
+    protected Basic_HPF_LPF CreateCrossoverFromREW(REW_API.REW_TargetSettings targetSettings)
+    {
+        return new Basic_HPF_LPF
+        {
+            FilterEnabled = targetSettings.shape != "None",
+            HPFFreq = targetSettings.highPassCutoffHz,
+            HPFFilter = this.REW_API.REW_To_FilterOrder(targetSettings.highPassCrossoverType),
+            LPFFreq = targetSettings.lowPassCutoffHz,
+            LPFFilter = this.REW_API.REW_To_FilterOrder(targetSettings.lowPassCrossoverType)
+        };
+    }
+
+    protected REW_API.REW_Filter CreateREWFilter(BiQuadFilter biquad, int index)
+    {
+        var rewFilter = new REW_API.REW_Filter
+        {
+            index = index,
+            type = this.REW_API.FilterTypeToREW(biquad.FilterType),
+            enabled = biquad.FilterEnabled,
+            isAuto = false,
+            frequency = biquad.Frequency,
+            q = biquad.Q
+        };
+
+        if (biquad.FilterType is FilterTypes.All_Pass or FilterTypes.Adv_High_Pass or
+            FilterTypes.Adv_Low_Pass or FilterTypes.Notch)
+            rewFilter.gaindB = null;
+        else
+            rewFilter.gaindB = biquad.Gain;
+
+        return rewFilter;
+    }
 
     protected void InitDefaults()
     {
